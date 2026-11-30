@@ -1,0 +1,32 @@
+export type Screen = "home" | "sale" | "purchase" | "sale-return" | "purchase-return" | "inventory" | "customers" | "suppliers" | "installments" | "treasury" | "reports" | "users" | "settings";
+export type ModalKind = "product" | "party" | "search" | "statement" | "expense" | "barcode" | "database" | "license" | "user" | "stocktake" | "payment" | "plan" | "receipt" | "overpayment" | "shift" | "invoice" | "confirm" | null;
+export interface Product { id: number; sku: string; name: string; category: string; unit: string; cost: number; price: number; wholesalePrice: number; stock: number; minStock: number; expiry: string | null; warehouse: string; active: boolean }
+export interface Party { id: number; name: string; type: string; phone: string; address: string; openingBalance: number; balance: number; creditLimit: number; active: boolean }
+export interface Invoice { id: number; number: number; type: string; partyId: number | null; partyName: string; total: number; paid: number; cost: number; paymentMethod: string; userName: string; note: string; createdAt: string }
+export interface InvoiceItem { id: number; invoiceId: number; productId: number; name: string; sku: string; quantity: number; price: number; cost: number; unit: string }
+export interface CartItem { productId: number; name: string; sku: string; quantity: number; price: number; cost: number; unit: string }
+export interface LedgerEntry { id: number; partyId: number; invoiceId: number | null; description: string; debit: number; credit: number; createdAt: string }
+export interface Installment { id: number; invoiceId: number; partyId: number; amount: number; paid: number; dueDate: string }
+export interface CashEntry { id: number; type: string; category: string; description: string; amount: number; paymentMethod: string; invoiceId: number | null; userName: string; createdAt: string }
+export interface User { id: number; username: string; name: string; role: string; permissions: string[]; active: boolean }
+export interface Shift { id: number; userName: string; opening: number; closing: number | null; openedAt: string; closedAt: string | null }
+export interface MoneyBox { background: string; color: string }
+export interface Settings {
+  storeName: string; phone: string; address: string; taxNumber: string; crNumber: string; logo: string; theme: string; primary: string; hover: string; pressed: string; textColor: string;
+  fontScale: number; loginEnabled: boolean; sound: boolean; receiptTemplate: string; menuBackground: string; menuText: string; menuOpacity: number;
+  hiddenModules: string[]; moduleOrder: string[]; screenAnimation: string; menuAnimation: string; cardAnimation: string;
+  boxWidth: number; boxHeight: number; boxAlignment: string; moneyBoxes: MoneyBox[]; showStats: boolean; showChart: boolean; showTransactions: boolean; showStock: boolean; license: string; licensePlan: string;
+}
+export interface AppData { products: Product[]; parties: Party[]; invoices: Invoice[]; invoiceItems: InvoiceItem[]; ledger: LedgerEntry[]; installments: Installment[]; cashEntries: CashEntry[]; users: User[]; shifts: Shift[]; settings: Settings; currentUser: User }
+export const defaultSettings: Settings = {
+  storeName: "متجر الخير", phone: "01222355769", address: "القاهرة، جمهورية مصر العربية", taxNumber: "", crNumber: "", logo: "", theme: "light", primary: "#0f766e", hover: "#115e59", pressed: "#134e4a", textColor: "#233443", fontScale: 1,
+  loginEnabled: false, sound: true, receiptTemplate: "thermal", menuBackground: "#ffffff", menuText: "#334155", menuOpacity: 100, hiddenModules: [], moduleOrder: [],
+  screenAnimation: "fade", menuAnimation: "slide", cardAnimation: "lift", boxWidth: 100, boxHeight: 82, boxAlignment: "center",
+  moneyBoxes: [{ background: "#1e3a8a", color: "#ffffff" }, { background: "#fef08a", color: "#166534" }, { background: "#dcfce7", color: "#15803d" }, { background: "#e0f2fe", color: "#0369a1" }, { background: "#ede9fe", color: "#5b21b6" }],
+  showStats: true, showChart: true, showTransactions: true, showStock: true, license: "", licensePlan: "",
+};
+export const invoiceLabels: Record<string, string> = { sale: "فاتورة بيع", purchase: "فاتورة مشتريات", "sale-return": "مرتجع مبيعات", "purchase-return": "مرتجع مشتريات" };
+export const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+export const formatNumber = (value: number) => new Intl.NumberFormat("en-US").format(value || 0);
+export const dateLabel = (value: string) => new Date(value).toLocaleDateString("ar-EG", { day: "numeric", month: "short", year: "numeric" });
+export const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;

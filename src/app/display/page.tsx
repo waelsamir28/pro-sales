@@ -1,0 +1,6 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Brand } from "@/components/ui";
+import { formatMoney, type CartItem } from "@/lib/types";
+import { ShoppingBag } from "lucide-react";
+export default function CustomerDisplay() { const [view, setView] = useState<{ cart: CartItem[]; total: number; paid: number; remaining: number; storeName: string }>({ cart: [], total: 0, paid: 0, remaining: 0, storeName: "CASH YOU" }); useEffect(() => { const channel = new BroadcastChannel("cashyou-display"); channel.onmessage = e => { if (Array.isArray(e.data?.cart)) setView(e.data); }; channel.postMessage({ type: "ready" }); return () => channel.close(); }, []); return <main className="customer-display"><Brand/><h1>أهلاً بك في {view.storeName}</h1><p>سعداء بزيارتك، ونتمنى لك تجربة تسوق رائعة</p><div className="customer-display-items">{view.cart.length ? view.cart.map(i => <div key={i.productId}><strong>{i.name}</strong><span>{i.quantity} × {formatMoney(i.price)}</span><b>{formatMoney(i.quantity * i.price)} ج.م</b></div>) : <div className="display-welcome"><ShoppingBag size={70}/><h2>تسوّق براحة... نحن نهتم بالتفاصيل</h2></div>}</div><div className="display-total"><span>إجمالي فاتورتك</span><strong>{formatMoney(view.total)} <small>ج.م</small></strong></div><footer>شكراً لثقتكم بنا · نتطلع لزيارتكم القادمة</footer></main>; }
