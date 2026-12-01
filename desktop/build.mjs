@@ -102,14 +102,11 @@ function prunePostgres(pgPackageDir, platform) {
   }
 }
 
-// حزمة sharp تحمل ثنائيات كل المنصات. نُبقي على منصة البناء فقط (و colour وهي حزمة صغيرة مطلوبة).
-function pruneSharp(serverNodeModules, platformTag) {
-  const img = path.join(serverNodeModules, "@img");
-  if (!fs.existsSync(img)) return;
-  for (const entry of fs.readdirSync(img)) {
-    if (entry === "colour" || entry.includes(platformTag)) continue;
-    fs.rmSync(path.join(img, entry), { recursive: true, force: true });
-  }
+// sharp (تحسين الصور) غير مستخدم في التطبيق المكتبي، وnext.config يعطّل تحسين الصور لهذا البناء.
+// حزمته وثنائيات @img (نحو 40 ميغابايت لـ Windows) تُحذف من الحزمة.
+function removeSharp(serverNodeModules) {
+  fs.rmSync(path.join(serverNodeModules, "sharp"), { recursive: true, force: true });
+  fs.rmSync(path.join(serverNodeModules, "@img"), { recursive: true, force: true });
 }
 
 function prepare() {
@@ -125,7 +122,7 @@ function prepare() {
   if (fs.existsSync(path.join(root, "public"))) fs.cpSync(path.join(root, "public"), path.join(serverDir, "public"), { recursive: true });
   fs.cpSync(path.join(root, "drizzle"), path.join(serverDir, "drizzle"), { recursive: true });
 
-  pruneSharp(path.join(serverDir, "node_modules"), process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`);
+  removeSharp(path.join(serverDir, "node_modules"));
   assertNoSymlinks(serverDir);
 
   // 2) تطبيق Electron
