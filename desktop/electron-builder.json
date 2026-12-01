@@ -35,8 +35,8 @@
         ]
       }
     ],
-    "signAndEditExecutable": false,
-    "icon": "desktop/assets/icon.ico"
+    "icon": "desktop/assets/icon.ico",
+    "signExecutable": false
   },
   "nsis": {
     "oneClick": false,
