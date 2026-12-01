@@ -20,9 +20,11 @@ async function call(method, path, body) {
 }
 const act = (action, payload = {}) => call("POST", "/api/erp", { action, ...payload });
 
+// 0) أول تشغيل: إنشاء المدير (لا يوجد مستخدم افتراضي)
+await act("setupFirstUser", { name: "م. وائل الجمال", username: "admin", password: "ProSales2026" }); // أول تشغيل فقط؛ يفشل بـ 409 إذا وُجد مستخدم
 // 1) تسجيل الدخول بكلمة المرور
-const login = await act("login", { username: "admin", password: "1234" });
-check("login admin/1234", login.status === 200, `status=${login.status}`);
+const login = await act("login", { username: "admin", password: "ProSales2026" });
+check("login admin", login.status === 200, `status=${login.status}`);
 
 // 2) الاقتراح 3: عروض الصفحات والبحث
 const summary = await call("GET", "/api/erp?view=summary");
@@ -88,7 +90,7 @@ check("pinLogin admin/4321", pinLogin.status === 200, `status=${pinLogin.status}
 const wrongPin = await act("pinLogin", { username: "nobody-" + Date.now(), pin: "0000" });
 check("pinLogin wrong user rejected", wrongPin.status >= 400);
 cookie = savedCookie;
-const reLogin = await act("login", { username: "admin", password: "1234" });
+const reLogin = await act("login", { username: "admin", password: "ProSales2026" });
 check("re-login after pin test", reLogin.status === 200);
 
 // قفل المحاولات (مستخدم وهمي حتى لا نقفل admin)

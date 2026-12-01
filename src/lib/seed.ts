@@ -2,7 +2,6 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { defaultSettings, round } from "./types";
-import { hashPassword } from "./auth";
 
 let ready: Promise<void> | undefined;
 export function ensureSeed() {
@@ -14,11 +13,7 @@ async function seed() {
     await tx.execute(sql`select pg_advisory_xact_lock(73015941)`);
     const [existing] = await tx.select().from(s.settings).where(eq(s.settings.id, 1)); if (existing) return;
     await tx.insert(s.settings).values({ id: 1, data: { ...defaultSettings } });
-    await tx.insert(s.users).values([
-      { username: "admin", name: "م. وائل الجمال", passwordHash: hashPassword("1234"), role: "admin", permissions: ["all"] },
-      { username: "cashier", name: "أحمد محمد", passwordHash: hashPassword("cash1234"), role: "cashier", permissions: ["sale", "sale-return", "customers"] },
-      { username: "accountant", name: "سارة محمود", passwordHash: hashPassword("acc1234"), role: "accountant", permissions: ["reports", "treasury", "installments", "customers", "suppliers"] },
-    ]);
+    // لا يُنشأ أي مستخدم افتراضي: أول مستخدم (مدير) يُنشأ من شاشة الدخول عند أول تشغيل
     const catalog: [string, string, string, number, number, number, string?][] = [
       ["شاي العروسة 250 جم", "مشروبات", "علبة", 48, 65, 120], ["سكر أبيض 1 كجم", "مواد غذائية", "كيس", 24, 32, 85],
       ["زيت عباد الشمس 1 لتر", "مواد غذائية", "زجاجة", 65, 85, 64], ["أرز الضحى 1 كجم", "مواد غذائية", "كيس", 29, 42, 96],

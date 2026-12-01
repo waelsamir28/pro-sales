@@ -70,10 +70,16 @@ try {
   check("all tables created (22 + import runs)", tables.rows[0].n === 23, `tables=${tables.rows[0].n}`);
   check("both migrations recorded", applied.rows[0].n === 2, `applied=${applied.rows[0].n}`);
 
+  // أول تشغيل: إنشاء المدير قبل الدخول (لا مستخدمون افتراضيون)
+  await fetch(`${base}/api/erp`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "setupFirstUser", name: "م. وائل الجمال", username: "admin", password: "ProSales2026" }),
+  });
   const login = await fetch(`${base}/api/erp`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action: "login", username: "admin", password: "1234" }),
+    body: JSON.stringify({ action: "login", username: "admin", password: "ProSales2026" }),
   });
   const cookie = (login.headers.get("set-cookie") || "").split(";")[0];
   check("login admin", login.status === 200 && cookie.startsWith("cashyou_session="), `status=${login.status}`);

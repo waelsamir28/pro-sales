@@ -22,7 +22,8 @@ async function call(method, path, body) {
 const act = (action, payload = {}) => call("POST", "/api/erp", { action, ...payload });
 const payloadOf = res => res.data?.result ?? res.data;
 
-const login = await act("login", { username: "admin", password: "1234" });
+await act("setupFirstUser", { name: "م. وائل الجمال", username: "admin", password: "ProSales2026" }); // أول تشغيل فقط؛ يفشل بـ 409 إذا وُجد مستخدم
+const login = await act("login", { username: "admin", password: "ProSales2026" });
 check("login admin", login.status === 200, `status=${login.status}`);
 
 const stamp = Date.now().toString(36).toUpperCase();

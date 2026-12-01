@@ -74,7 +74,10 @@ async function bootstrap(user: typeof s.users.$inferSelect) {
 
 export async function GET(request: NextRequest) {
   try {
-    await ensureSeed(); const user = await getCurrentUser();
+    await ensureSeed();
+    const [anyUser] = await db.select({ id: s.users.id }).from(s.users).limit(1);
+    if (!anyUser) { const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); return NextResponse.json({ setupRequired: true, loginRequired: true, storeName: config?.data.storeName || defaultSettings.storeName, logo: config?.data.logo || "" }, { status: 401 }); }
+    const user = await getCurrentUser();
     if (!user) { const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); return NextResponse.json({ loginRequired: true, storeName: config?.data.storeName || defaultSettings.storeName, logo: config?.data.logo || "" }, { status: 401 }); }
     const view = request.nextUrl.searchParams.get("view") || "";
     const params = request.nextUrl.searchParams;
@@ -315,6 +318,21 @@ export async function POST(request: NextRequest) {
       const [user] = await db.select().from(s.users).where(and(eq(s.users.username, text(b.username, "اسم المستخدم")), eq(s.users.active, true)));
       if (!user || !verifyPin(String(b.pin || ""), user.pinHash)) { const r = await recordFailure(key); throw new InputError(r.locked ? "تم قفل المحاولات مؤقتًا. يرجى المحاولة بعد 15 دقيقة" : "الرقم السري غير صحيح", r.locked ? 429 : 401); }
       await clearAttempts(key); await createSession(user.id); return NextResponse.json({ ok: true });
+    }
+    // أول تشغيل فقط: إنشاء حساب المدير الأول، ومرفوض إذا وُجد مستخدم بالفعل
+    if (action === "setupFirstUser") {
+      const username = text(b.username, "اسم الدخول"); const name = text(b.name, "الاسم");
+      const passwordError = validatePasswordStrength(String(b.password || "")); if (passwordError) throw new InputError(passwordError);
+      const passwordHash = hashPassword(String(b.password));
+      const created = await db.transaction(async tx => {
+        await tx.execute(sql`select pg_advisory_xact_lock(73015942)`);
+        const [existing] = await tx.select({ id: s.users.id }).from(s.users).limit(1);
+        if (existing) return null;
+        const [row] = await tx.insert(s.users).values({ username, name, role: "admin", permissions: ["all"], active: true, passwordHash }).returning({ id: s.users.id });
+        return row;
+      });
+      if (!created) throw new InputError("تم إنشاء حساب المدير بالفعل. سجّل الدخول", 409);
+      await createSession(created.id); return NextResponse.json({ ok: true });
     }
     if (action === "logout") { const store = await cookies(); const token = store.get("cashyou_session")?.value; if (token) await db.delete(s.sessions).where(eq(s.sessions.tokenHash, hashToken(token))); store.delete("cashyou_session"); return NextResponse.json({ ok: true }); }
     const user = await getCurrentUser(); if (!user) throw new InputError("يرجى تسجيل الدخول", 401);
