@@ -294,9 +294,9 @@ Function PageSplash2
   ${NSD_CreateBitmap} 0 0 ${DU_W} 250 ""
   Pop $Ctl
   ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-2.bmp" 1
-  nsDialogs::CreateControl "msctls_progress32" 0x50000001 0 100 243 247 6 0
+  nsDialogs::CreateControl "msctls_progress32" 0x50000001 0 100 243 247 6
   Pop $SplashBar
-  SendMessage $SplashBar 0x401 0 100
+  SendMessage $SplashBar 0x406 0 100
   ${NSD_CreateTimer} OnSplash2Tick 40
   nsDialogs::Show
 FunctionEnd
@@ -336,7 +336,7 @@ Section "Install"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}" "NoRepair" 1
 SectionEnd
 
-Section "Uninstall"
+Section "un.Uninstall"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
