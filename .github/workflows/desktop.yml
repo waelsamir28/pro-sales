@@ -13,6 +13,9 @@ jobs:
   build-windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    # الإصدار (Release) يحتاج صلاحية الكتابة للمحتوى؛ تُمنح لهذه المهمة فقط
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -86,9 +89,25 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cash-you-windows-x64
-          path: dist-desktop/*.exe
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/latest.yml
           if-no-files-found: error
           retention-days: 14
+
+      # عند وسم desktop-v* فقط: إنشاء Release وإرفاق ملفات التثبيت والنسخة المحمولة وملف التحديث
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CASH YOU ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist-desktop/*.exe
+            dist-desktop/latest.yml
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload packaging log
         if: always()
