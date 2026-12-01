@@ -11,29 +11,45 @@ const { Client } = require("pg");
 
 const root = path.resolve(import.meta.dirname, "..");
 const serverDir = path.join(root, "desktop-build", "server");
-const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cashyou-selftest-"));
+// CASHYOU_SELFTEST_DIR يُحدَّد في CI ليسهل رفع السجلات كـ artifact
+const dataRoot = process.env.CASHYOU_SELFTEST_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "cashyou-selftest-"));
+fs.mkdirSync(dataRoot, { recursive: true });
 const logDir = path.join(dataRoot, "logs");
 const results = [];
 const check = (name, ok, extra = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 
-const password = runtime.loadOrCreateSecret(path.join(dataRoot, "db-secret.txt"));
-const pg = await runtime.startPostgres({
-  dataDir: path.join(dataRoot, "pgdata"),
-  port: await runtime.freePort(),
-  password,
-  database: "cash_you",
-  logFile: path.join(logDir, "postgres.log"),
-});
-check("embedded postgres started", pg.url.includes("/cash_you"));
-
-const appPort = await runtime.freePort();
-const server = runtime.startServer({ serverDir, port: appPort, databaseUrl: pg.url, logFile: path.join(logDir, "server.log") });
+// رسالة الخطأ تُعرض كـ annotation في GitHub Actions (قابلة للقراءة عبر API) مع آخر أسطر السجلات
+const annotate = text => String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A").slice(0, 8000);
+let pg = null;
+let server = null;
 let exitCode = null;
-server.on("exit", code => { exitCode = code ?? -1; });
-const base = `http://127.0.0.1:${appPort}`;
+let base = "";
+try {
+  const password = runtime.loadOrCreateSecret(path.join(dataRoot, "db-secret.txt"));
+  pg = await runtime.startPostgres({
+    dataDir: path.join(dataRoot, "pgdata"),
+    port: await runtime.freePort(),
+    password,
+    database: "cash_you",
+    logFile: path.join(logDir, "postgres.log"),
+  });
+  check("embedded postgres started", pg.url.includes("/cash_you"));
+
+  const appPort = await runtime.freePort();
+  server = runtime.startServer({ serverDir, port: appPort, databaseUrl: pg.url, logFile: path.join(logDir, "server.log") });
+  server.on("exit", code => { exitCode = code ?? -1; });
+  base = `http://127.0.0.1:${appPort}`;
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.log(`FAIL startup ${message}`);
+  console.log(`::error title=Self-test startup failed::${annotate(message)}`);
+  process.exit(1);
+}
 
 try {
-  await runtime.waitForHttp(`${base}/api/health`, { isAlive: () => exitCode === null, timeoutMs: 180000 });
+  await runtime.waitForHttp(`${base}/api/health`, { isAlive: () => exitCode === null, timeoutMs: 180000 }).catch(error => {
+    throw new Error(`${error.message}\n--- server.log ---\n${runtime.tailFile(path.join(logDir, "server.log"))}`);
+  });
   check("health after startup migrations", true);
 
   const client = new Client({ connectionString: pg.url });
@@ -62,15 +78,20 @@ try {
   check("customer display route", display.status === 200);
   const staticAsset = await fetch(`${base}/icon.svg`);
   check("public assets served", staticAsset.status === 200);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  results.push(false);
+  console.log(`FAIL ${message.split("\n")[0]}`);
+  console.log(`::error title=Self-test failed::${annotate(message + "\n--- postgres.log ---\n" + runtime.tailFile(path.join(logDir, "postgres.log"), 25))}`);
 } finally {
-  if (exitCode === null) {
+  if (exitCode === null && server) {
     server.kill();
     await new Promise(resolve => setTimeout(resolve, 1500));
   }
-  await pg.stop();
+  if (pg) await pg.stop().catch(() => undefined);
   console.log(`\nlogs: ${logDir}`);
 }
 
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} passed`);
-process.exit(passed === results.length ? 0 : 1);
+process.exit(passed === results.length && results.length > 0 ? 0 : 1);

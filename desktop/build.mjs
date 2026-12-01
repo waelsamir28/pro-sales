@@ -53,16 +53,41 @@ function bundlePackage(pkgDir, { skipPaths = [] } = {}) {
   }
 }
 
+// روابط .next/node_modules التي ينشئها Turbopack (اسم مُجزّأ -> حزمة) تشير إلى مسار مطلق داخل .next/standalone.
+// نستبدل كل رابط بنسخة فعلية من الحزمة الهدف، لأن الرابط يفقد معناه عند النقل وعلى Windows يحتاج صلاحيات خاصة.
+function materializeAliasLinks(aliasDir) {
+  if (!fs.existsSync(aliasDir)) return;
+  for (const entry of fs.readdirSync(aliasDir, { withFileTypes: true })) {
+    if (!entry.isSymbolicLink()) continue;
+    const link = path.join(aliasDir, entry.name);
+    const source = fs.realpathSync(link);
+    fs.rmSync(link);
+    fs.cpSync(source, link, { recursive: true, dereference: true });
+  }
+}
+
+function assertNoSymlinks(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) throw new Error(`رابط رمزي في الحزمة: ${full}`);
+    if (entry.isDirectory()) assertNoSymlinks(full);
+  }
+}
+
 function prepare() {
   fs.rmSync(outDir, { recursive: true, force: true });
   const standalone = path.join(root, ".next", "standalone");
   if (!fs.existsSync(path.join(standalone, "server.js"))) throw new Error("مخرجات standalone غير موجودة. تأكد من بناء Next بـ DESKTOP_BUILD=1");
 
-  // 1) خادم Next.js
-  fs.cpSync(standalone, serverDir, { recursive: true });
+  // 1) خادم Next.js. نحوّل الروابط الرمزية إلى ملفات حقيقية: روابط Turbopack مطلقة وتشير إلى .next/standalone
+  //    (فتنكسر عند نقل المجلد أو حذف البناء)، وعلى Windows تحتاج الروابط صلاحيات خاصة.
+  fs.cpSync(standalone, serverDir, { recursive: true, dereference: true });
+  materializeAliasLinks(path.join(serverDir, ".next", "node_modules"));
   fs.cpSync(path.join(root, ".next", "static"), path.join(serverDir, ".next", "static"), { recursive: true });
   if (fs.existsSync(path.join(root, "public"))) fs.cpSync(path.join(root, "public"), path.join(serverDir, "public"), { recursive: true });
   fs.cpSync(path.join(root, "drizzle"), path.join(serverDir, "drizzle"), { recursive: true });
+
+  assertNoSymlinks(serverDir);
 
   // 2) تطبيق Electron
   fs.mkdirSync(appDir, { recursive: true });
@@ -84,6 +109,7 @@ function prepare() {
   if (!embedded || !binaries) throw new Error(`حزمة PostgreSQL للمنصة ${platformPackage} غير مثبتة`);
   bundlePackage(embedded);
   bundlePackage(binaries, { skipPaths: [path.join("native", "include"), path.join("native", "share", "doc")] });
+  assertNoSymlinks(appDir);
   console.log(`\nتم التجهيز في ${outDir}`);
 }
 

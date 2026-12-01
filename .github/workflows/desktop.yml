@@ -29,6 +29,8 @@ jobs:
 
       - name: Self-test on Windows (embedded PostgreSQL, migrations, login)
         run: node desktop/selftest.mjs
+        env:
+          CASHYOU_SELFTEST_DIR: ${{ runner.temp }}/selftest
 
       - name: Package Windows installer and portable exe
         run: npx electron-builder --config desktop/electron-builder.json --win
@@ -40,3 +42,12 @@ jobs:
           path: dist-desktop/*.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload self-test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-logs
+          path: ${{ runner.temp }}/selftest
+          if-no-files-found: ignore
+          retention-days: 7

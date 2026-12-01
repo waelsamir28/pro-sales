@@ -19,6 +19,15 @@ function freePort() {
   });
 }
 
+// آخر أسطر ملف السجل، تُضاف إلى رسائل الخطأ لتشخيص الفشل على الجهاز الفعلي.
+function tailFile(file, lines = 40) {
+  try {
+    return fs.readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean).slice(-lines).join("\n");
+  } catch {
+    return "(لا يوجد سجل)";
+  }
+}
+
 // كلمة سر PostgreSQL المحلية: تُنشأ مرة واحدة وتُحفظ في مجلد بيانات المستخدم.
 function loadOrCreateSecret(file) {
   if (fs.existsSync(file)) return fs.readFileSync(file, "utf8").trim();
@@ -33,6 +42,8 @@ async function startPostgres({ dataDir, port, password, database, logFile }) {
   const { default: EmbeddedPostgres } = await import("embedded-postgres");
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const logs = fs.createWriteStream(logFile, { flags: "a" });
+  const recent = [];
+  const remember = message => { recent.push(String(message).trim()); if (recent.length > 40) recent.shift(); logs.write(`${message}\n`); };
   // مجلد بيانات ناقص (توقف أثناء التهيئة) لا يصلح للتشغيل؛ نعيد تهيئته
   if (fs.existsSync(dataDir) && !fs.existsSync(path.join(dataDir, "PG_VERSION"))) fs.rmSync(dataDir, { recursive: true, force: true });
   const pg = new EmbeddedPostgres({
@@ -42,11 +53,16 @@ async function startPostgres({ dataDir, port, password, database, logFile }) {
     password,
     authMethod: "password",
     persistent: true,
-    onLog: message => logs.write(`[pg] ${message}\n`),
-    onError: message => logs.write(`[pg:error] ${message}\n`),
+    onLog: message => remember(`[pg] ${message}`),
+    onError: message => remember(`[pg:error] ${message}`),
   });
-  if (!fs.existsSync(path.join(dataDir, "PG_VERSION"))) await pg.initialise();
-  await pg.start();
+  try {
+    if (!fs.existsSync(path.join(dataDir, "PG_VERSION"))) await pg.initialise();
+    await pg.start();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "انتهت العملية مبكراً";
+    throw new Error(`تعذّر تشغيل PostgreSQL: ${reason}\n${recent.join("\n")}`);
+  }
   const client = pg.getPgClient("postgres", "127.0.0.1");
   await client.connect();
   try {
@@ -104,4 +120,4 @@ async function waitForHttp(url, { timeoutMs = 120000, isAlive = () => true } = {
   throw new Error(`انتهت مهلة تشغيل الخادم (${last})`);
 }
 
-module.exports = { freePort, loadOrCreateSecret, startPostgres, startServer, waitForHttp };
+module.exports = { freePort, loadOrCreateSecret, startPostgres, startServer, waitForHttp, tailFile };
