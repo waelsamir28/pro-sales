@@ -24,7 +24,7 @@ export interface Settings {
   storeName: string; phone: string; address: string; taxNumber: string; crNumber: string; logo: string; theme: string; primary: string; hover: string; pressed: string; textColor: string;
   fontScale: number; loginEnabled: boolean; sound: boolean; receiptTemplate: string; menuBackground: string; menuText: string; menuOpacity: number;
   hiddenModules: string[]; moduleOrder: string[]; displayPromos: string; screenAnimation: string; menuAnimation: string; cardAnimation: string;
-  boxWidth: number; boxHeight: number; boxAlignment: string; moneyBoxes: MoneyBox[]; showStats: boolean; showChart: boolean; showTransactions: boolean; showStock: boolean; license: string; licensePlan: string;
+  boxWidth: number; boxHeight: number; boxAlignment: string; moneyBoxes: MoneyBox[]; showStats: boolean; showChart: boolean; showTransactions: boolean; showStock: boolean; license: string; licensePlan: string; licenseExpires?: string; licenseDevice?: string; licenseActivatedAt?: string;
   // اقتراح 12: الطباعة الصامتة ودرج الكاش
   printAgentUrl: string; cashDrawerEnabled: boolean;
   // اقتراح 13: الإشعارات

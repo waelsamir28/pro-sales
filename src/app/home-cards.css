@@ -16,3 +16,13 @@
 .brand-logo-wrap{display:flex;align-items:center;gap:8px}
 .brand-logo-img{display:block;width:auto;height:55px;object-fit:contain;background:none;box-shadow:none}
 .brand.compact .brand-logo-img{height:31px}
+
+/* نافذة الترحيب العائمة بعد التفعيل */
+.activation-welcome { position: fixed; left: 22px; bottom: 22px; z-index: 950; width: min(340px, calc(100vw - 44px)); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 14px 14px 14px 12px; border-radius: 16px; background: #0f2236; color: #e2e8f0; border: 1px solid #335174; box-shadow: 0 16px 40px rgba(0, 0, 0, .4); animation: activation-welcome-in .35s ease-out both; }
+.activation-welcome p { margin: 0; font-size: 14px; line-height: 1.7; color: #e2e8f0; }
+.activation-welcome-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: #14532d; color: #bbf7d0; }
+.activation-welcome-close { border: 0; background: transparent; color: #cbd5e1; cursor: pointer; padding: 4px; border-radius: 8px; }
+.activation-welcome-close:hover { background: #243544; color: #ffffff; }
+.activation-welcome-close:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
+@keyframes activation-welcome-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .activation-welcome { animation: none; } }

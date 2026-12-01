@@ -7,9 +7,9 @@ import * as s from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { createSession, getCurrentUser, hashPassword, hashPin, hashToken, publicUser, verifyPassword, verifyPin } from "@/lib/auth";
 import { defaultSettings, round } from "@/lib/types";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { validatePasswordStrength, validatePin } from "@/lib/password";
 import { attemptKey, clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
+import { verifyActivationCode } from "@/lib/license";
 import { toBaseQuantity, validateUnit } from "@/lib/units";
 import { allocateFEFO, daysUntilExpiry } from "@/lib/batches";
 import { generateSchedule } from "@/lib/installments";
@@ -705,14 +705,18 @@ export async function POST(request: NextRequest) {
         if (data.quotationItems?.length) await tx.insert(s.quotationItems).values(data.quotationItems);
         if (data.reservations?.length) await tx.insert(s.reservations).values(dated(data.reservations) as typeof s.reservations.$inferInsert[]);
         for (const table of ["cy_products", "cy_parties", "cy_invoices", "cy_invoice_items", "cy_ledger", "cy_installments", "cy_cash_entries", "cy_stock_moves", "cy_shifts", "cy_product_units", "cy_batches", "cy_purchase_orders", "cy_purchase_order_items", "cy_quotations", "cy_quotation_items", "cy_reservations"]) await tx.execute(sql.raw(`SELECT setval(pg_get_serial_sequence('${table}', 'id'), COALESCE((SELECT MAX(id) FROM ${table}), 1), EXISTS(SELECT 1 FROM ${table}))`));
-        const [config] = await tx.select().from(s.settings).where(eq(s.settings.id, 1)); await tx.update(s.settings).set({ data: { ...defaultSettings, ...data.settings, loginEnabled: config.data.loginEnabled, license: config.data.license, licensePlan: config.data.licensePlan } }).where(eq(s.settings.id, 1));
+        const [config] = await tx.select().from(s.settings).where(eq(s.settings.id, 1)); await tx.update(s.settings).set({ data: { ...defaultSettings, ...data.settings, loginEnabled: config.data.loginEnabled, license: config.data.license, licensePlan: config.data.licensePlan, licenseExpires: config.data.licenseExpires, licenseDevice: config.data.licenseDevice, licenseActivatedAt: config.data.licenseActivatedAt } }).where(eq(s.settings.id, 1));
       });
     } else if (action === "testConnection") {
       await db.execute(sql`select 1`); result = { connected: true, engine: "PostgreSQL", latency: "متصل بالخادم المحلي" };
     } else if (action === "activate") {
-      const configured = process.env.CASHYOU_LICENSE_KEY; if (!configured) throw new InputError("خادم الترخيص غير مُهيأ. تواصل مع الموزع للحصول على مفتاح وربطه بهذه النسخة.");
-      const incoming = createHash("sha256").update(text(b.key, "مفتاح الترخيص")).digest(); const expected = createHash("sha256").update(configured).digest(); if (!timingSafeEqual(incoming, expected)) throw new InputError("مفتاح الترخيص غير صحيح");
-      const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); await db.update(s.settings).set({ data: { ...config.data, license: "active", licensePlan: process.env.CASHYOU_LICENSE_PLAN || "سنة واحدة" } }).where(eq(s.settings.id, 1));
+      // كود موقّع بالمفتاح الخاص للمالك، مرتبط بمعرّف هذا الجهاز (انظر src/lib/license.ts)
+      const deviceId = text(b.installation, "معرّف الجهاز");
+      let verified; try { verified = verifyActivationCode(text(b.key, "كود التفعيل"), deviceId, new Date()); } catch (error) { throw new InputError(error instanceof Error ? error.message : "كود التفعيل غير صحيح"); }
+      const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1));
+      const activatedAt = new Date().toISOString();
+      await db.update(s.settings).set({ data: { ...config.data, license: "active", licensePlan: verified.plan, licenseExpires: verified.expires || "", licenseDevice: deviceId, licenseActivatedAt: activatedAt } }).where(eq(s.settings.id, 1));
+      result = { plan: verified.plan, expires: verified.expires, activatedAt };
     } else throw new InputError("عملية غير معروفة");
     return NextResponse.json({ ok: true, result });
   } catch (error) { return fail(error); }

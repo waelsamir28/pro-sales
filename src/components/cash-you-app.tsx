@@ -1,5 +1,6 @@
 "use client";
 import { FirstRunSetup } from "./first-run-setup";
+import { ActivationWelcome } from "./activation-welcome";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Menu, Home, Search, Volume2, VolumeX, Maximize2, Minus, Square, X, ChevronDown, Settings2, ArrowLeft, CheckCircle2, AlertCircle, LoaderCircle, LockKeyhole, LogIn, WifiOff, RefreshCw, Power, Check, Cloud, Command } from "lucide-react";
 import type { AppData, Screen, ModalKind } from "@/lib/types";
@@ -62,6 +63,7 @@ export default function CashYouApp() {
     <div className={`workspace ${invoiceMode ? "operational-workspace" : ""}`} inert={!!modal.kind}>{closed ? <div className="minimized-screen"><Brand/><h2>تم إنهاء جلسة العمل بأمان</h2><p>نراك قريباً في مساحة عملك</p><button className="button button-primary" onClick={() => { setClosed(false); setScreen("home"); refresh().catch(() => {}); }}><Power size={17}/>بدء جلسة جديدة</button></div> : minimized ? <div className="minimized-screen"><Brand/><h2>مساحة عملك في وضع الانتظار</h2><button className="button button-primary" onClick={() => setMinimized(false)}><Maximize2 size={17}/>استعادة مساحة العمل</button></div> : null}<div className={`workspace-view ${closed || minimized ? "workspace-concealed" : ""}`}>{screen === "home" ? <Dashboard/> : invoiceMode ? <InvoiceWorkspace key={screen}/> : screen === "settings" ? <SettingsWorkspace/> : <ManagementWorkspace key={screen}/>}</div></div>
     <footer className="status-footer"><div className="footer-user"><span className="user-status-dot"/>المستخدم: {data.currentUser.name}</div><div className="footer-center"><span className="live-clock" suppressHydrationWarning>{now?.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}<span>·</span>{now?.toLocaleDateString("en-GB")}</span><span className="footer-separator"/><strong>تصميم وتنفيذ م/وائل الجمال | <b dir="ltr">01222355769</b></strong></div><div className="footer-connection"><span className={connected ? "connected" : "disconnected"}><i/>{connected ? "النظام متصل" : "غير متصل"}</span><small dir="ltr">v 8.0</small></div></footer>
     <AppModals kind={modal.kind} payload={modal.payload}/>
+    <ActivationWelcome/>
     {notification && <div className={`toast toast-${notification.type}`} role="status">{notification.type === "error" ? <AlertCircle size={20}/> : <CheckCircle2 size={20}/>}<span>{notification.message}</span>{notification.action && <button className="toast-action" onClick={() => { const run = notification.action?.onClick; setNotification(null); run?.(); }}>{notification.action.label}</button>}<button onClick={() => setNotification(null)} aria-label="إغلاق التنبيه"><X size={15}/></button></div>}
   </div></AppContext.Provider>;
 }
