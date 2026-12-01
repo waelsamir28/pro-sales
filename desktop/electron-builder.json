@@ -42,7 +42,9 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "CASH YOU"
+    "shortcutName": "CASH YOU",
+    "perMachine": false,
+    "allowElevation": false
   },
   "portable": {
     "artifactName": "CASH-YOU-portable-${arch}.exe"
