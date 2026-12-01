@@ -103,6 +103,10 @@ jobs:
           $lines += ($files | Sort-Object Length -Descending | Select-Object -First 18 | ForEach-Object {
             "{0}MB {1}" -f [math]::Round($_.Length/1MB,1), $_.FullName.Substring($root.Length)
           })
+          # تحقق من الأيقونة: electron-builder يكتب "default Electron icon is used" إذا لم تُطبَّق أيقونتنا
+          $logPath = Join-Path $env:RUNNER_TEMP "electron-builder.log"
+          $iconLines = (Select-String -Path $logPath -Pattern "icon" -SimpleMatch -ErrorAction SilentlyContinue | ForEach-Object { $_.Line.Trim() }) -join " || "
+          $lines += "ICON: " + $iconLines
           $text = $lines -join " | "
           Write-Output $text
           Write-Output ("::notice title=package size::" + ($text -replace "%","%25" -replace "`r","%0D" -replace "`n","%0A"))
