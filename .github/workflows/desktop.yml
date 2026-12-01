@@ -67,7 +67,17 @@ jobs:
           }
 
       - name: Package Windows installer and portable exe
-        run: npx electron-builder --config desktop/electron-builder.json --win
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "electron-builder.log"
+          npx electron-builder --config desktop/electron-builder.json --win *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log -Tail 200 -ErrorAction SilentlyContinue
+          if ($code -ne 0) {
+            $tail = ((Get-Content $log -Tail 40 -ErrorAction SilentlyContinue) -join " | ") -replace "`r", ""
+            Write-Output "::error title=electron-builder failed::$tail"
+            exit $code
+          }
 
       - name: Upload exe artifacts
         uses: actions/upload-artifact@v4
@@ -76,6 +86,15 @@ jobs:
           path: dist-desktop/*.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload packaging log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-builder-log
+          path: ${{ runner.temp }}/electron-builder.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload self-test logs
         if: always()
