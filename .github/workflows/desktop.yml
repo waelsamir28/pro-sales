@@ -34,24 +34,35 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $dir = "C:\ProgramData\cashyou-selftest"
-          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "Aa1!") -AsPlainText -Force
-          Remove-LocalUser -Name cyselftest -ErrorAction SilentlyContinue
-          New-LocalUser -Name cyselftest -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
-          icacls $dir /grant "cyselftest:(OI)(CI)F" | Out-Null
-          # الملفات المؤقتة (ملف كلمة سر PostgreSQL) تُكتب في TEMP؛ نوجّهه لمجلد يملكه الحساب الجديد
-          $env:TEMP = $dir
-          $env:TMP = $dir
-          $node = (Get-Command node).Source
-          $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
-          $cred = New-Object System.Management.Automation.PSCredential("cyselftest", $pw)
-          $p = Start-Process -FilePath $node -ArgumentList @($script, $dir) -WorkingDirectory $env:GITHUB_WORKSPACE `
-            -Credential $cred -Wait -PassThru -RedirectStandardOutput "$dir\stdout.txt" -RedirectStandardError "$dir\stderr.txt" -WindowStyle Hidden
-          Get-Content "$dir\stdout.txt" -ErrorAction SilentlyContinue
-          Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue
-          Remove-LocalUser -Name cyselftest -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { Write-Error "Self-test failed with exit code $($p.ExitCode)"; exit 1 }
+          $user = "cyselftest"
+          try {
+            Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $plain = [guid]::NewGuid().ToString() + "Aa1!"
+            $pw = ConvertTo-SecureString $plain -AsPlainText -Force
+            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
+            New-LocalUser -Name $user -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
+            icacls $dir /grant "${user}:(OI)(CI)F" | Out-Null
+            $node = (Get-Command node).Source
+            $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
+            $cred = New-Object System.Management.Automation.PSCredential($user, $pw)
+            # الملفات المؤقتة (ملف كلمة سر PostgreSQL) تُكتب في TEMP؛ نوجّهه لمجلد يملكه الحساب الجديد
+            $env:TEMP = $dir
+            $env:TMP = $dir
+            $p = Start-Process -FilePath $node -ArgumentList @($script, $dir) -WorkingDirectory $env:GITHUB_WORKSPACE `
+              -Credential $cred -Wait -PassThru -RedirectStandardOutput "$dir\stdout.txt" -RedirectStandardError "$dir\stderr.txt" -WindowStyle Hidden
+            $out = Get-Content "$dir\stdout.txt" -Raw -ErrorAction SilentlyContinue
+            $err = Get-Content "$dir\stderr.txt" -Raw -ErrorAction SilentlyContinue
+            Write-Output $out
+            Write-Output $err
+            if ($p.ExitCode -ne 0) { throw "Self-test exited with code $($p.ExitCode). stderr: $err" }
+          } catch {
+            $msg = ($_ | Out-String).Trim() -replace "`r?`n", " | "
+            Write-Output "::error title=Windows self-test step failed::$msg"
+            exit 1
+          } finally {
+            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
+          }
 
       - name: Package Windows installer and portable exe
         run: npx electron-builder --config desktop/electron-builder.json --win
