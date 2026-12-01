@@ -27,10 +27,28 @@ jobs:
       - name: Prepare desktop bundle (Next.js standalone + PostgreSQL)
         run: node desktop/build.mjs --prepare-only
 
-      - name: Self-test on Windows (embedded PostgreSQL, migrations, login)
-        run: node desktop/selftest.mjs
-        env:
-          CASHYOU_SELFTEST_DIR: ${{ runner.temp }}/selftest
+      # PostgreSQL يرفض العمل بصلاحيات المسؤول (Administrator)، وعامل windows-latest يعمل كمسؤول.
+      # لذلك يُشغَّل الفحص بحساب محلي مؤقت بصلاحيات مستخدم عادي، وهو ما سيشغّل التطبيق عليه فعلاً.
+      - name: Self-test as a standard (non-admin) Windows user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "C:\ProgramData\cashyou-selftest"
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + "Aa1!") -AsPlainText -Force
+          Remove-LocalUser -Name cyselftest -ErrorAction SilentlyContinue
+          New-LocalUser -Name cyselftest -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
+          icacls $dir /grant "cyselftest:(OI)(CI)F" | Out-Null
+          $node = (Get-Command node).Source
+          $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
+          $cred = New-Object System.Management.Automation.PSCredential("cyselftest", $pw)
+          $p = Start-Process -FilePath $node -ArgumentList @($script, $dir) -WorkingDirectory $env:GITHUB_WORKSPACE `
+            -Credential $cred -Wait -PassThru -RedirectStandardOutput "$dir\stdout.txt" -RedirectStandardError "$dir\stderr.txt" -WindowStyle Hidden
+          Get-Content "$dir\stdout.txt" -ErrorAction SilentlyContinue
+          Get-Content "$dir\stderr.txt" -ErrorAction SilentlyContinue
+          Remove-LocalUser -Name cyselftest -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Error "Self-test failed with exit code $($p.ExitCode)"; exit 1 }
 
       - name: Package Windows installer and portable exe
         run: npx electron-builder --config desktop/electron-builder.json --win
@@ -48,6 +66,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: selftest-logs
-          path: ${{ runner.temp }}/selftest
+          path: C:\ProgramData\cashyou-selftest
           if-no-files-found: ignore
           retention-days: 7

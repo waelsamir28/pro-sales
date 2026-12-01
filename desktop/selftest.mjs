@@ -11,8 +11,8 @@ const { Client } = require("pg");
 
 const root = path.resolve(import.meta.dirname, "..");
 const serverDir = path.join(root, "desktop-build", "server");
-// CASHYOU_SELFTEST_DIR يُحدَّد في CI ليسهل رفع السجلات كـ artifact
-const dataRoot = process.env.CASHYOU_SELFTEST_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "cashyou-selftest-"));
+// المسار يُمرَّر وسيطاً (أو CASHYOU_SELFTEST_DIR) ليُكتب فيه السجل ويُرفع كـ artifact
+const dataRoot = process.argv[2] || process.env.CASHYOU_SELFTEST_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "cashyou-selftest-"));
 fs.mkdirSync(dataRoot, { recursive: true });
 const logDir = path.join(dataRoot, "logs");
 const results = [];
