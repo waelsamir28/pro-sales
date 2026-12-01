@@ -67,7 +67,9 @@ async function startPostgres({ dataDir, port, password, database, logFile }) {
   await client.connect();
   try {
     const { rows } = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [database]);
-    if (!rows.length) await client.query(`CREATE DATABASE "${database}"`);
+    // template1 يرث ترميز Windows (WIN1252) فلا يُخزَّن العربي، لذلك ننشئ من template0 بترميز UTF8.
+    // الترتيب C: مستقر على كل الأنظمة ولا يعتمد على حزم لغة مثبّتة في الجهاز.
+    if (!rows.length) await client.query(`CREATE DATABASE "${database}" ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`);
   } finally {
     await client.end();
   }

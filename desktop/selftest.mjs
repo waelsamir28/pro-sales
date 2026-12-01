@@ -56,6 +56,10 @@ try {
   await client.connect();
   const tables = await client.query("select count(*)::int as n from information_schema.tables where table_schema='public'");
   const applied = await client.query("select count(*)::int as n from drizzle.__drizzle_migrations");
+  const enc = await client.query("select pg_encoding_to_char(encoding) as enc from pg_database where datname = 'cash_you'");
+  const arabic = await client.query("select 'كاش يو' as t");
+  check("database encoding is UTF8", enc.rows[0].enc === "UTF8", `enc=${enc.rows[0].enc}`);
+  check("arabic text round-trips", arabic.rows[0].t === "كاش يو");
   await client.end();
   check("all tables created (22 + import runs)", tables.rows[0].n === 23, `tables=${tables.rows[0].n}`);
   check("both migrations recorded", applied.rows[0].n === 2, `applied=${applied.rows[0].n}`);
