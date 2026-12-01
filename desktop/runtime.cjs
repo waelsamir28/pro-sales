@@ -96,10 +96,10 @@ async function startPostgres({ dataDir, port, password, database, logFile }) {
 }
 
 // يشغّل خادم Next.js المجمّع. في Electron نستخدم وضع Node المدمج عبر ELECTRON_RUN_AS_NODE.
-function startServer({ serverDir, port, databaseUrl, logFile }) {
+function startServer({ serverDir, port, databaseUrl, logFile, execPath = process.execPath }) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const logs = fs.createWriteStream(logFile, { flags: "a" });
-  const child = spawn(process.execPath, [path.join(serverDir, "server.js")], {
+  const child = spawn(execPath, [path.join(serverDir, "server.js")], {
     cwd: serverDir,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],

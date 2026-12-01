@@ -52,7 +52,7 @@ async function start() {
   let exitCode = null;
   state.server.on("exit", code => {
     exitCode = code ?? -1;
-    if (!state.stopping) fail(new Error(`خادم التطبيق توقّف برمز ${exitCode}`));
+    if (!state.stopping) fail(new Error(`خادم التطبيق توقّف برمز ${exitCode}\n\nآخر سطور سجل الخادم:\n${runtime.tailFile(path.join(logDir(), "server.log"), 12)}`));
   });
 
   state.url = `http://127.0.0.1:${appPort}`;

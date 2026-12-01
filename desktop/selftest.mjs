@@ -6,12 +6,16 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-// نختبر النسخة المحزومة نفسها (desktop-build/app) لأنها تحتوي على الملفات المحذوفة؛ لا نسخة التطوير.
-const runtime = require(path.join(import.meta.dirname, "..", "desktop-build", "app", "runtime.cjs"));
 const { Client } = require("pg");
 
 const root = path.resolve(import.meta.dirname, "..");
-const serverDir = path.join(root, "desktop-build", "server");
+// الوسائط: [مجلد السجلات] [مجلد resources للنسخة المحزومة (اختياري)] [ملف exe المحزوم (اختياري)]
+// بدونها نختبر desktop-build؛ ومع الوسائط نختبر النسخة المحزومة نفسها بالظرف الذي يعمل فيه المستخدم
+// (خادم Next يُشغَّل بملف exe عبر ELECTRON_RUN_AS_NODE، لا بـ node النظام).
+const packagedRoot = process.argv[3] || "";
+const execPath = process.argv[4] || process.execPath;
+const runtime = require(packagedRoot ? path.join(packagedRoot, "app", "runtime.cjs") : path.join(root, "desktop-build", "app", "runtime.cjs"));
+const serverDir = packagedRoot ? path.join(packagedRoot, "server") : path.join(root, "desktop-build", "server");
 // المسار يُمرَّر وسيطاً (أو CASHYOU_SELFTEST_DIR) ليُكتب فيه السجل ويُرفع كـ artifact
 const dataRoot = process.argv[2] || process.env.CASHYOU_SELFTEST_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "cashyou-selftest-"));
 fs.mkdirSync(dataRoot, { recursive: true });
@@ -38,7 +42,7 @@ try {
   check("process is not elevated (PostgreSQL requires it)", !(await runtime.isElevated()));
 
   const appPort = await runtime.freePort();
-  server = runtime.startServer({ serverDir, port: appPort, databaseUrl: pg.url, logFile: path.join(logDir, "server.log") });
+  server = runtime.startServer({ serverDir, port: appPort, databaseUrl: pg.url, logFile: path.join(logDir, "server.log"), execPath });
   server.on("exit", code => { exitCode = code ?? -1; });
   base = `http://127.0.0.1:${appPort}`;
 } catch (error) {

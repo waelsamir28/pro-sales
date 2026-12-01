@@ -30,44 +30,10 @@ jobs:
       - name: Prepare desktop bundle (Next.js standalone + PostgreSQL)
         run: node desktop/build.mjs --prepare-only
 
-      # PostgreSQL يرفض العمل بصلاحيات المسؤول (Administrator)، وعامل windows-latest يعمل كمسؤول.
-      # لذلك يُشغَّل الفحص بحساب محلي مؤقت بصلاحيات مستخدم عادي، وهو ما سيشغّل التطبيق عليه فعلاً.
+      # PostgreSQL يرفض العمل بصلاحيات المسؤول. الفحص يعمل بحساب محلي بصلاحيات مستخدم عادي (desktop/ci/standard-user-selftest.ps1)
       - name: Self-test as a standard (non-admin) Windows user
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dir = "C:\ProgramData\cashyou-selftest"
-          $user = "cyselftest"
-          try {
-            Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-            New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            $plain = [guid]::NewGuid().ToString() + "Aa1!"
-            $pw = ConvertTo-SecureString $plain -AsPlainText -Force
-            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
-            New-LocalUser -Name $user -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
-            icacls $dir /grant "${user}:(OI)(CI)F" | Out-Null
-            # المكتبة تُغيّر صلاحية تنفيذ postgres.exe (chmod) قبل التشغيل، فنمنح الحساب تعديل حزمة PostgreSQL المحزومة فقط
-            icacls "$env:GITHUB_WORKSPACE\desktop-build\app\node_modules\@embedded-postgres" /grant "${user}:(OI)(CI)M" /T | Out-Null
-            $node = (Get-Command node).Source
-            $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
-            $cred = New-Object System.Management.Automation.PSCredential($user, $pw)
-            # الملفات المؤقتة (ملف كلمة سر PostgreSQL) تُكتب في TEMP؛ نوجّهه لمجلد يملكه الحساب الجديد
-            $env:TEMP = $dir
-            $env:TMP = $dir
-            $p = Start-Process -FilePath $node -ArgumentList @($script, $dir) -WorkingDirectory $env:GITHUB_WORKSPACE `
-              -Credential $cred -Wait -PassThru -RedirectStandardOutput "$dir\stdout.txt" -RedirectStandardError "$dir\stderr.txt" -WindowStyle Hidden
-            $out = Get-Content "$dir\stdout.txt" -Raw -ErrorAction SilentlyContinue
-            $err = Get-Content "$dir\stderr.txt" -Raw -ErrorAction SilentlyContinue
-            Write-Output $out
-            Write-Output $err
-            if ($p.ExitCode -ne 0) { throw "Self-test exited with code $($p.ExitCode). stderr: $err" }
-          } catch {
-            $msg = ($_ | Out-String).Trim() -replace "`r?`n", " | "
-            Write-Output "::error title=Windows self-test step failed::$msg"
-            exit 1
-          } finally {
-            Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
-          }
+        run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-selftest" -Repo "$env:GITHUB_WORKSPACE"'
 
       - name: Package Windows installer and portable exe
         shell: pwsh
@@ -84,6 +50,11 @@ jobs:
             Write-Output "::error title=electron-builder failed::$tail"
             exit $code
           }
+
+      # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
+      - name: Self-test packaged app as a standard user
+        shell: pwsh
+        run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-packaged" -Repo "$env:GITHUB_WORKSPACE" -Packaged "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources" -Exe "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\pro-sales.exe" -WritablePaths "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources\app\node_modules\@embedded-postgres"'
 
       # تقرير حجم: أكبر الملفات وعددها، يظهر كـ notice في صفحة التشغيل لتحسين حجم التثبيت
       - name: Report packaged size
@@ -149,6 +120,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: selftest-logs
-          path: C:\ProgramData\cashyou-selftest
+          path: |
+            C:\ProgramData\cashyou-selftest
+            C:\ProgramData\cashyou-packaged
           if-no-files-found: ignore
           retention-days: 7
