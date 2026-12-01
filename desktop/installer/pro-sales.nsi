@@ -45,8 +45,8 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-Icon "../assets/icon.ico"
-UninstallIcon "../assets/icon.ico"
+Icon "..\assets\icon.ico"
+UninstallIcon "..\assets\icon.ico"
 BrandingText "${FOOTER}"
 BGGradient 0B1B2E 16325A
 InstallColors FFFFFF 0B1B2E
@@ -113,14 +113,14 @@ Page custom PageSplash2
 Function .onInit
   InitPluginsDir
   !insertmacro LOG "=== PRO SALES setup ${APPVERSION} started"
-  File /oname=$PLUGINSDIR\Cairo-Regular.ttf "fonts/Cairo-Regular.ttf"
-  File /oname=$PLUGINSDIR\Cairo-Bold.ttf "fonts/Cairo-Bold.ttf"
-  File /oname=$PLUGINSDIR\splash-1.bmp "art/splash-1.bmp"
-  File /oname=$PLUGINSDIR\splash-2.bmp "art/splash-2.bmp"
-  File /oname=$PLUGINSDIR\slide-1.bmp "art/slide-1.bmp"
-  File /oname=$PLUGINSDIR\slide-2.bmp "art/slide-2.bmp"
-  File /oname=$PLUGINSDIR\slide-3.bmp "art/slide-3.bmp"
-  File /oname=$PLUGINSDIR\slide-4.bmp "art/slide-4.bmp"
+  File /oname=$PLUGINSDIR\Cairo-Regular.ttf "fonts\Cairo-Regular.ttf"
+  File /oname=$PLUGINSDIR\Cairo-Bold.ttf "fonts\Cairo-Bold.ttf"
+  File /oname=$PLUGINSDIR\splash-1.bmp "art\splash-1.bmp"
+  File /oname=$PLUGINSDIR\splash-2.bmp "art\splash-2.bmp"
+  File /oname=$PLUGINSDIR\slide-1.bmp "art\slide-1.bmp"
+  File /oname=$PLUGINSDIR\slide-2.bmp "art\slide-2.bmp"
+  File /oname=$PLUGINSDIR\slide-3.bmp "art\slide-3.bmp"
+  File /oname=$PLUGINSDIR\slide-4.bmp "art\slide-4.bmp"
   ; خط Cairo للمثبّت حتى لو لم يكن مثبّتاً على الجهاز (FR_PRIVATE = 16)
   System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Regular.ttf", i 16, i 0) i .r0'
   System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Bold.ttf", i 16, i 0) i .r0'
@@ -374,7 +374,7 @@ Section "Install"
   !insertmacro LOG "section install: start"
   SetOutPath "$INSTDIR"
   DetailPrint "جارٍ نسخ الملفات..."
-  File /r "${SRCDIR}/*.*"
+  File /r "${SRCDIR}\*.*"
   !insertmacro LOG "section install: files copied"
   DetailPrint "جارٍ إنشاء الاختصارات وتسجيل البرنامج..."
   WriteUninstaller "$INSTDIR\Uninstall ${APPNAME}.exe"
