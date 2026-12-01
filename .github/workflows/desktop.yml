@@ -85,6 +85,28 @@ jobs:
             exit $code
           }
 
+      # تقرير حجم: أكبر الملفات وعددها، يظهر كـ notice في صفحة التشغيل لتحسين حجم التثبيت
+      - name: Report packaged size
+        if: always()
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path "dist-desktop\win-unpacked" -ErrorAction SilentlyContinue).Path
+          if (-not $root) { Write-Output "::notice title=size::no win-unpacked folder"; exit 0 }
+          $files = Get-ChildItem $root -Recurse -File
+          $total = ($files | Measure-Object Length -Sum).Sum
+          $lines = @("TOTAL files=$($files.Count) MB=$([math]::Round($total/1MB,1))")
+          $dirs = Get-ChildItem $root -Directory | ForEach-Object {
+            $s = (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum
+            "{0} {1}MB" -f $_.Name, [math]::Round($s/1MB,1)
+          }
+          $lines += "DIRS: " + ($dirs -join "; ")
+          $lines += ($files | Sort-Object Length -Descending | Select-Object -First 18 | ForEach-Object {
+            "{0}MB {1}" -f [math]::Round($_.Length/1MB,1), $_.FullName.Substring($root.Length)
+          })
+          $text = $lines -join " | "
+          Write-Output $text
+          Write-Output ("::notice title=package size::" + ($text -replace "%","%25" -replace "`r","%0D" -replace "`n","%0A"))
+
       - name: Upload exe artifacts
         uses: actions/upload-artifact@v4
         with:
