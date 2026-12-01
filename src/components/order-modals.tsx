@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CalendarClock, ClipboardList, FileText, Bookmark, MessageSquare, Plus, Trash2, Ruler } from "lucide-react";
 import { useApp, type ModalPayload } from "./app-context";
 import { Modal, Field } from "./ui";
-import { formatMoney } from "@/lib/types";
+import { formatMoney, type ProductUnit } from "@/lib/types";
 import { normalizePhone } from "@/lib/notifications";
 
 function formValues(e: React.FormEvent<HTMLFormElement>) { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; }
@@ -43,7 +43,12 @@ export function BatchForm({ payload }: { payload: ModalPayload }) {
 }
 
 export function UnitForm({ payload }: { payload: ModalPayload }) {
-  const { data, closeModal, perform } = useApp(); const productId = payload.product?.id || 0; const product = data.products.find(p => p.id === productId);
+  const { data, closeModal, perform, toast } = useApp(); const productId = payload.product?.id || 0; const product = data.products.find(p => p.id === productId);
+  // اقتراح 47: حذف الوحدة مع زر تراجع في الإشعار
+  async function removeUnit(unit: ProductUnit) {
+    const result = await perform("deleteProductUnit", { id: unit.id });
+    if (result) toast("تم حذف الوحدة", "info", { label: "تراجع", onClick: () => { perform("saveProductUnit", { productId: unit.productId, name: unit.name, factor: unit.factor, barcode: unit.barcode, price: unit.price }, "تمت استعادة الوحدة"); } });
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) { const v = formValues(e); const result = await perform("saveProductUnit", { productId, name: v.name, factor: Number(v.factor), barcode: v.barcode, price: v.price ? Number(v.price) : null }, "تمت إضافة وحدة القياس"); if (result) closeModal(); }
   return <Modal title={`وحدات القياس — ${product?.name || ""}`} subtitle={`الوحدة الأساسية: ${product?.unit || "قطعة"} · مثال: كرتونة = 12 قطعة`} icon={Ruler} onClose={closeModal}>
     <form onSubmit={submit}><div className="form-grid">
@@ -52,7 +57,7 @@ export function UnitForm({ payload }: { payload: ModalPayload }) {
       <Field label="باركود الوحدة"><input name="barcode" dir="ltr" maxLength={40} /></Field>
       <Field label="سعر خاص (اختياري)"><input name="price" type="number" min="0" step="0.01" /></Field>
     </div>
-    {data.productUnits.filter(u => u.productId === productId).length > 0 && <ul className="unit-list">{data.productUnits.filter(u => u.productId === productId).map(u => <li key={u.id}><span>{u.name} × {u.factor}</span><span dir="ltr">{u.barcode}</span><button type="button" className="icon-button" aria-label={`حذف ${u.name}`} onClick={() => perform("deleteProductUnit", { id: u.id }, "تم حذف الوحدة")}><Trash2 size={13} /></button></li>)}</ul>}
+    {data.productUnits.filter(u => u.productId === productId).length > 0 && <ul className="unit-list">{data.productUnits.filter(u => u.productId === productId).map(u => <li key={u.id}><span>{u.name} × {u.factor}</span><span dir="ltr">{u.barcode}</span><button type="button" className="icon-button" aria-label={`حذف ${u.name}`} onClick={() => removeUnit(u)}><Trash2 size={13} /></button></li>)}</ul>}
     <div className="modal-footer"><button type="button" className="button button-white" onClick={closeModal}>إغلاق</button><button type="submit" className="button button-primary"><Ruler size={16} />إضافة الوحدة</button></div></form>
   </Modal>;
 }

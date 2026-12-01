@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BarChart3, Download, FileSpreadsheet, Printer, LoaderCircle } from "lucide-react";
+import { BarChart3, Download, FileSpreadsheet, Printer } from "lucide-react";
+import { TableSkeleton } from "./skeleton";
 import { downloadCSV, EmptyState } from "./ui";
 import { formatMoney } from "@/lib/types";
 
@@ -63,7 +64,7 @@ export function AdvancedReports() {
       <label className="field"><span>من</span><input type="date" dir="ltr" value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label className="field"><span>إلى</span><input type="date" dir="ltr" value={to} onChange={e => setTo(e.target.value)} /></label>
     </div>
-    {loading && <div className="report-loading"><LoaderCircle className="spin" size={22} /> جارٍ حساب التقرير...</div>}
+    {loading && <TableSkeleton rows={6} columns={5} label="جارٍ حساب التقرير" />}
     {error && <div className="form-error">{error}</div>}
     {!loading && !error && (rows.length === 0 ? <EmptyState icon={BarChart3} title="لا توجد بيانات في هذه الفترة" description="جرّب فترة زمنية أوسع" /> :
       <div className="table-wrap"><table className="data-table advanced-table"><thead><tr>{headers.map(h => <th key={h}>{labels[h] || h}</th>)}</tr></thead><tbody>{rows.slice(0, 500).map((row, i) => <tr key={i}>{headers.map(h => <td key={h} className={typeof row[h] === "number" ? "num" : ""}>{formatCell(h, row[h])}</td>)}</tr>)}</tbody></table>{rows.length > 500 && <p className="backup-note">عرض أول 500 صف — صدّر الملف للحصول على الكل.</p>}</div>)}

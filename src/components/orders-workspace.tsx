@@ -78,15 +78,20 @@ export default function OrdersWorkspace() {
 }
 
 function BatchesTab() {
-  const { data, perform, pending, openModal } = useApp();
+  const { data, perform, pending, openModal, toast } = useApp();
   const [days, setDays] = useState(90);
+  // اقتراح 47: حذف التشغيلة مع زر تراجع يعيدها بنفس البيانات
+  async function removeBatch(r: { id: number; productId: number; batchNumber: string; expiryDate: string | null; quantity: number }) {
+    const result = await perform("deleteBatch", { id: r.id });
+    if (result) toast("تم حذف التشغيلة", "info", { label: "تراجع", onClick: () => { perform("saveBatch", { productId: r.productId, batchNumber: r.batchNumber, expiryDate: r.expiryDate, quantity: r.quantity }, "تمت استعادة التشغيلة"); } });
+  }
   const rows = useMemo(() => data.batches.filter(b => b.quantity > 0).map(b => ({ ...b, daysLeft: daysUntilExpiry(b.expiryDate) })).filter(b => b.daysLeft === null || b.daysLeft <= days).sort((a, b) => (a.daysLeft ?? 99999) - (b.daysLeft ?? 99999)), [data.batches, days]);
   const productName = (id: number) => data.products.find(p => p.id === id)?.name || "—";
   return <section className="panel orders-panel">
     <div className="expiry-filter"><span>عرض التشغيلات التي تنتهي خلال:</span>{[30, 90, 180].map(d => <button key={d} className={days === d ? "active" : ""} onClick={() => setDays(d)}>{d} يوم</button>)}<button className="button button-white button-small" onClick={() => downloadCSV("التشغيلات", ["الصنف", "رقم التشغيلة", "الكمية", "الصلاحية", "أيام متبقية"], rows.map(r => [productName(r.productId), r.batchNumber, r.quantity, r.expiryDate || "", r.daysLeft ?? ""]))}><Download size={14} />CSV</button></div>
     {rows.length === 0 ? <EmptyState icon={CalendarClock} title="لا توجد تشغيلات قريبة الانتهاء" description="كل التشغيلات بعيدة عن تاريخ الصلاحية" /> :
     <div className="table-wrap"><table className="data-table"><thead><tr><th>الصنف</th><th>رقم التشغيلة</th><th>الكمية</th><th>الصلاحية</th><th>المتبقي</th><th>إجراءات</th></tr></thead><tbody>
-      {rows.map(r => <tr key={r.id} className={r.daysLeft !== null && r.daysLeft <= 30 ? "expiry-danger" : ""}><td>{productName(r.productId)}</td><td dir="ltr">{r.batchNumber}</td><td>{r.quantity}</td><td dir="ltr">{r.expiryDate || "—"}</td><td>{r.daysLeft === null ? "—" : r.daysLeft < 0 ? "منتهية" : `${r.daysLeft} يوم`}</td><td className="row-actions"><button className="button button-white button-small" onClick={() => openModal("batch", { batch: r })}>تعديل</button><button className="button button-white button-small" disabled={pending} onClick={() => perform("deleteBatch", { id: r.id }, "تم حذف التشغيلة")}>حذف</button></td></tr>)}
+      {rows.map(r => <tr key={r.id} className={r.daysLeft !== null && r.daysLeft <= 30 ? "expiry-danger" : ""}><td>{productName(r.productId)}</td><td dir="ltr">{r.batchNumber}</td><td>{r.quantity}</td><td dir="ltr">{r.expiryDate || "—"}</td><td>{r.daysLeft === null ? "—" : r.daysLeft < 0 ? "منتهية" : `${r.daysLeft} يوم`}</td><td className="row-actions"><button className="button button-white button-small" onClick={() => openModal("batch", { batch: r })}>تعديل</button><button className="button button-white button-small" disabled={pending} onClick={() => removeBatch(r)}>حذف</button></td></tr>)}
     </tbody></table></div>}
   </section>;
 }

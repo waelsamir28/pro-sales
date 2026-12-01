@@ -6,7 +6,7 @@ export interface ModalPayload { product?: Product; party?: Party; user?: User; i
 export interface AppContextType {
   data: AppData; screen: Screen; navigate: (screen: string) => void;
   openModal: (kind: ModalKind, payload?: ModalPayload) => void; closeModal: () => void;
-  toast: (message: string, type?: "success" | "error" | "info") => void;
+  toast: (message: string, type?: "success" | "error" | "info", action?: { label: string; onClick: () => void }) => void;
   perform: <T = unknown>(action: string, payload: Record<string, unknown>, success?: string) => Promise<{ result: T } | null>;
   refresh: () => Promise<void>; pending: boolean;
 }

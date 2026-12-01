@@ -138,3 +138,12 @@ export const backupRuns = pgTable("cy_backup_runs", {
   storage: text("storage").notNull().default("local"), error: text("error").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("cy_backup_runs_created_idx").on(t.createdAt)]);
+
+// --- اقتراح 28: سجل عمليات استيراد الأصناف (لإمكانية التراجع) ---
+export const importRuns = pgTable("cy_import_runs", {
+  id: serial("id").primaryKey(), kind: text("kind").notNull(), status: text("status").notNull().default("applied"),
+  createdBy: text("created_by").notNull(), createdIds: jsonb("created_ids").$type<number[]>().notNull().default([]),
+  snapshots: jsonb("snapshots").$type<Record<string, unknown>[]>().notNull().default([]),
+  summary: jsonb("summary").$type<Record<string, number>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("cy_import_runs_created_idx").on(t.createdAt)]);

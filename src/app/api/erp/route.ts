@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { cookies } from "next/headers";
-import { and, asc, count, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
@@ -18,6 +18,9 @@ import { abcAnalysis, profitabilityByCashier, profitabilityByParty, profitabilit
 import { buildMessage, sendSms, sendWhatsApp, type NotificationKind } from "@/lib/notifications";
 import { buildBackupData, createBackupRun } from "@/lib/backup-data";
 import { encryptBackup } from "@/lib/backup-crypto";
+import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
+import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
+import { runBackupDrill } from "@/lib/backup-drill";
 
 export const dynamic = "force-dynamic";
 class InputError extends Error { constructor(message: string, public status = 400) { super(message); } }
@@ -193,6 +196,30 @@ async function reportOut(kind: string, from: string, to: string, rowList: object
   return new NextResponse(new Uint8Array(buffer as ArrayBuffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="report-${kind}-${from}.xlsx"` } });
 }
 
+// اقتراح 28: قراءة ملف الاستيراد (CSV نصي أو Excel بترميز base64)
+async function readImportRows(b: Record<string, unknown>) {
+  if (typeof b.csvText === "string") {
+    if (b.csvText.length > 3_000_000) throw new InputError("حجم الملف كبير جدًا (الحد 3 ميجابايت)");
+    return mapRows(parseCsv(b.csvText));
+  }
+  if (typeof b.fileBase64 === "string") {
+    if (b.fileBase64.length > 4_000_000) throw new InputError("حجم الملف كبير جدًا (الحد 3 ميجابايت)");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Buffer.from(b.fileBase64, "base64") as never);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) throw new InputError("الملف لا يحتوي على أوراق عمل");
+    const table: string[][] = [];
+    sheet.eachRow({ includeEmpty: false }, row => {
+      const cells: string[] = [];
+      for (let c = 1; c <= Math.max(row.cellCount, 1); c++) cells.push(String(row.getCell(c).text ?? ""));
+      table.push(cells);
+    });
+    return mapRows(table);
+  }
+  throw new InputError("اختر ملف CSV أو Excel");
+}
+const IMPORT_LABELS: Record<string, string> = { sku: "الكود", name: "اسم الصنف", price: "سعر البيع" };
+
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 interface InvoiceInput { type: string; partyId: number | null; items: { productId: number; quantity: number; price: number; unitFactor?: number; batchNumber?: string; expiryDate?: string }[]; paid: number; paymentMethod: string; note?: string; overpayment?: string }
 
@@ -292,7 +319,7 @@ export async function POST(request: NextRequest) {
     const user = await getCurrentUser(); if (!user) throw new InputError("يرجى تسجيل الدخول", 401);
     const adminActions = ["saveSettings", "saveUser", "deleteUser", "restore", "activate", "processNotifications", "createBackup"];
     if (adminActions.includes(action) && user.role !== "admin") throw new InputError("هذه العملية متاحة لمدير النظام فقط", 403);
-    const required: Record<string, string> = { saveProduct: "inventory", deleteProduct: "inventory", stocktake: "inventory", saveExpense: "treasury", shift: "treasury", collectInstallment: "installments", createPlan: "installments", saveProductUnit: "inventory", deleteProductUnit: "inventory", saveBatch: "inventory", deleteBatch: "inventory", savePurchaseOrder: "purchase", receivePurchaseOrder: "purchase", cancelPurchaseOrder: "purchase", saveQuotation: "sale", convertQuotation: "sale", cancelQuotation: "sale", createReservation: "sale", releaseReservation: "sale", fulfillReservation: "sale" };
+    const required: Record<string, string> = { saveProduct: "inventory", deleteProduct: "inventory", stocktake: "inventory", saveExpense: "treasury", shift: "treasury", collectInstallment: "installments", createPlan: "installments", saveProductUnit: "inventory", deleteProductUnit: "inventory", saveBatch: "inventory", deleteBatch: "inventory", savePurchaseOrder: "purchase", receivePurchaseOrder: "purchase", cancelPurchaseOrder: "purchase", saveQuotation: "sale", convertQuotation: "sale", cancelQuotation: "sale", createReservation: "sale", releaseReservation: "sale", fulfillReservation: "sale", stocktakeSession: "inventory", restoreProduct: "inventory", importProductsPreview: "inventory", importProductsCommit: "inventory", importUndo: "inventory" };
     if (user.role !== "admin" && required[action] && !user.permissions.includes(required[action]) && !(user.role === "accountant" && ["treasury", "installments", "customers"].includes(required[action]))) throw new InputError("لا تملك الصلاحية لإجراء هذه العملية", 403);
     let result: unknown = undefined;
     if (action === "setPin") {
@@ -306,9 +333,91 @@ export async function POST(request: NextRequest) {
       result = await db.transaction(async tx => { if (b.id) { const [p] = await tx.select().from(s.products).where(eq(s.products.id, id(b.id))).for("update"); if (!p) throw new InputError("الصنف غير موجود"); if (p.stock !== stock) await tx.insert(s.stockMoves).values({ productId: p.id, quantity: stock - p.stock, reason: "تعديل بيانات الصنف" }); return (await tx.update(s.products).set({ ...values, active: true }).where(eq(s.products.id, p.id)).returning())[0]; } const [p] = await tx.insert(s.products).values(values).returning(); if (stock) await tx.insert(s.stockMoves).values({ productId: p.id, quantity: stock, reason: "رصيد افتتاحي" }); return p; });
     } else if (action === "deleteProduct") {
       await db.update(s.products).set({ active: false }).where(eq(s.products.id, id(b.id)));
+    } else if (action === "restoreProduct") {
+      // اقتراح 47: التراجع عن أرشفة الصنف
+      await db.update(s.products).set({ active: true }).where(eq(s.products.id, id(b.id)));
     } else if (action === "stocktake") {
       const quantity = num(b.quantity, "كمية صحيحة"); if (!Number.isInteger(quantity)) throw new InputError("أدخل كمية صحيحة");
       await db.transaction(async tx => { const [p] = await tx.select().from(s.products).where(eq(s.products.id, id(b.id))).for("update"); if (!p) throw new InputError("الصنف غير موجود"); await tx.update(s.products).set({ stock: quantity }).where(eq(s.products.id, p.id)); await tx.insert(s.stockMoves).values({ productId: p.id, quantity: quantity - p.stock, reason: text(b.reason, "سبب التسوية") }); });
+    // اقتراح 27: جلسة جرد بالماسح — تطبيق الفروق دفعة واحدة داخل معاملة
+    } else if (action === "stocktakeSession") {
+      const parsed = normalizeCountLines(b.lines); if ("error" in parsed) throw new InputError(parsed.error);
+      const reason = text(b.reason || "جرد بالماسح", "سبب التسوية", false) || "جرد بالماسح";
+      result = await db.transaction(async tx => {
+        const ids = parsed.lines.map(l => l.productId);
+        const rows = await tx.select().from(s.products).where(inArray(s.products.id, ids)).for("update");
+        if (rows.length !== ids.length) throw new InputError("بعض الأصناف في الجلسة لم تعد موجودة. أعد فتح الجلسة");
+        const changes: { productId: number; name: string; expected: number; counted: number; diff: number }[] = [];
+        for (const line of parsed.lines) {
+          const product = rows.find(r => r.id === line.productId)!;
+          const diff = line.counted - product.stock;
+          if (diff === 0) continue;
+          await tx.update(s.products).set({ stock: line.counted }).where(eq(s.products.id, product.id));
+          await tx.insert(s.stockMoves).values({ productId: product.id, quantity: diff, reason: `${reason} (جلسة جرد)` });
+          changes.push({ productId: product.id, name: product.name, expected: product.stock, counted: line.counted, diff });
+        }
+        return { adjusted: changes.length, unchanged: parsed.lines.length - changes.length, changes: changes.sort((a, c) => Math.abs(c.diff) - Math.abs(a.diff)) };
+      });
+    // اقتراح 28: معاينة الاستيراد بدون كتابة
+    } else if (action === "importProductsPreview") {
+      const parsed = await readImportRows(b);
+      if (parsed.missing.length) throw new InputError(`أعمدة إلزامية مفقودة في الملف: ${parsed.missing.map(f => IMPORT_LABELS[f] || f).join("، ")}`);
+      const existing = await db.select({ sku: s.products.sku }).from(s.products);
+      const report = validateImportRows(parsed.rows, new Set(existing.map(e => e.sku)));
+      result = { rows: parsed.rows.length, valid: report.rows.length, creates: report.creates, updates: report.updates, errorCount: report.errors.length, errors: report.errors.slice(0, 200), sample: report.rows.slice(0, 5) };
+    // اقتراح 28: تنفيذ الاستيراد (يرفض أي ملف فيه أخطاء) مع سجل للتراجع
+    } else if (action === "importProductsCommit") {
+      const parsed = await readImportRows(b);
+      if (parsed.missing.length) throw new InputError(`أعمدة إلزامية مفقودة في الملف: ${parsed.missing.map(f => IMPORT_LABELS[f] || f).join("، ")}`);
+      const existing = await db.select({ sku: s.products.sku }).from(s.products);
+      const report = validateImportRows(parsed.rows, new Set(existing.map(e => e.sku)));
+      if (report.errors.length) throw new InputError(`الملف يحتوي على ${report.errors.length} خطأ. صحّحه ثم أعد الاستيراد`);
+      if (!report.rows.length) throw new InputError("لا توجد صفوف صالحة للاستيراد");
+      result = await db.transaction(async tx => {
+        await tx.execute(sql`select pg_advisory_xact_lock(73015942)`);
+        const current = await tx.select().from(s.products).where(inArray(s.products.sku, report.rows.map(r => r.sku))).for("update");
+        const bySku = new Map(current.map(p => [p.sku, p]));
+        const createdIds: number[] = []; const snapshots: Record<string, unknown>[] = [];
+        for (const row of report.rows) {
+          const previous = bySku.get(row.sku);
+          if (previous) {
+            snapshots.push({ ...previous });
+            const newStock = row.stock === null ? previous.stock : row.stock;
+            await tx.update(s.products).set({ name: row.name, category: row.category, unit: row.unit, cost: row.cost, price: row.price, wholesalePrice: row.wholesalePrice, minStock: row.minStock, warehouse: row.warehouse, active: true, stock: newStock }).where(eq(s.products.id, previous.id));
+            if (newStock !== previous.stock) await tx.insert(s.stockMoves).values({ productId: previous.id, quantity: newStock - previous.stock, reason: "استيراد ملف" });
+          } else {
+            const [inserted] = await tx.insert(s.products).values({ sku: row.sku, name: row.name, category: row.category, unit: row.unit, cost: row.cost, price: row.price, wholesalePrice: row.wholesalePrice, minStock: row.minStock, warehouse: row.warehouse, stock: row.stock ?? 0, active: true }).returning({ id: s.products.id });
+            createdIds.push(inserted.id);
+            if ((row.stock ?? 0) !== 0) await tx.insert(s.stockMoves).values({ productId: inserted.id, quantity: row.stock ?? 0, reason: "رصيد افتتاحي (استيراد)" });
+          }
+        }
+        const [run] = await tx.insert(s.importRuns).values({ kind: "products", createdBy: user.name, createdIds, snapshots, summary: { created: createdIds.length, updated: snapshots.length } }).returning({ id: s.importRuns.id });
+        return { runId: run.id, created: createdIds.length, updated: snapshots.length };
+      });
+    // اقتراح 28: التراجع عن عملية استيراد (استعادة القيم السابقة وتعطيل الأصناف الجديدة)
+    } else if (action === "importUndo") {
+      const runId = id(b.runId);
+      result = await db.transaction(async tx => {
+        await tx.execute(sql`select pg_advisory_xact_lock(73015942)`);
+        const [run] = await tx.select().from(s.importRuns).where(eq(s.importRuns.id, runId)).for("update");
+        if (!run) throw new InputError("عملية الاستيراد غير موجودة");
+        if (run.status !== "applied") throw new InputError("تم التراجع عن هذه العملية من قبل");
+        for (const snap of run.snapshots as Record<string, unknown>[]) {
+          const [current] = await tx.select().from(s.products).where(eq(s.products.id, Number(snap.id))).for("update");
+          if (!current) continue;
+          const restoredStock = Number(snap.stock);
+          await tx.update(s.products).set({ name: String(snap.name), category: String(snap.category), unit: String(snap.unit), cost: String(snap.cost) as never, price: String(snap.price) as never, wholesalePrice: String(snap.wholesalePrice) as never, minStock: Number(snap.minStock), warehouse: String(snap.warehouse), active: snap.active !== false, stock: restoredStock }).where(eq(s.products.id, current.id));
+          if (restoredStock !== current.stock) await tx.insert(s.stockMoves).values({ productId: current.id, quantity: restoredStock - current.stock, reason: "تراجع عن استيراد" });
+        }
+        for (const productId of run.createdIds) {
+          const [current] = await tx.select().from(s.products).where(eq(s.products.id, productId)).for("update");
+          if (!current) continue;
+          await tx.update(s.products).set({ active: false, stock: 0 }).where(eq(s.products.id, productId));
+          if (current.stock !== 0) await tx.insert(s.stockMoves).values({ productId, quantity: -current.stock, reason: "تراجع عن استيراد" });
+        }
+        await tx.update(s.importRuns).set({ status: "undone" }).where(eq(s.importRuns.id, runId));
+        return { undone: run.snapshots.length + run.createdIds.length };
+      });
     // اقتراح 8: إدارة وحدات الصنف
     } else if (action === "saveProductUnit") {
       const productId = id(b.productId);

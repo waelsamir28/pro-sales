@@ -6,6 +6,8 @@ import { ReceiptModal, OverpaymentModal } from "./receipt-modal";
 import { GlobalSearchModal, StatementModal, BarcodeModal, DatabaseModal, LicenseModal } from "./utility-modals";
 import { BatchForm, UnitForm, PurchaseOrderForm, QuotationForm, ReservationForm, NotificationForm } from "./order-modals";
 import { CameraScanModal } from "./camera-scanner";
+import { StocktakeSessionModal } from "./stocktake-session";
+import { ImportProductsModal } from "./import-modal";
 export default function AppModals({ kind, payload }: { kind: ModalKind; payload: ModalPayload }) {
   switch (kind) {
     case "product": return <ProductForm key={payload.product?.id || "new"} payload={payload}/>;
@@ -32,6 +34,8 @@ export default function AppModals({ kind, payload }: { kind: ModalKind; payload:
     case "reservation": return <ReservationForm payload={payload}/>;
     case "notifications": return <NotificationForm payload={payload}/>;
     case "cameraScan": return <CameraScanModal payload={payload}/>;
+    case "stocktakeSession": return <StocktakeSessionModal/>;
+    case "importProducts": return <ImportProductsModal/>;
     default: return null;
   }
 }
