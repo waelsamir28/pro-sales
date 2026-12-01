@@ -1,2 +1,2 @@
-# PNG sources for installer art (BMP versions are committed for NSIS)
-desktop/installer/art/*.png
+# PNG sources for installer art; the BMP files are what NSIS uses
+*.png
