@@ -1,0 +1,42 @@
+name: Desktop build (Windows)
+
+# يُشغَّل يدوياً من تبويب Actions، أو عند وسم بالشكل desktop-v* (مثلاً desktop-v1.0.0)
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare desktop bundle (Next.js standalone + PostgreSQL)
+        run: node desktop/build.mjs --prepare-only
+
+      - name: Self-test on Windows (embedded PostgreSQL, migrations, login)
+        run: node desktop/selftest.mjs
+
+      - name: Package Windows installer and portable exe
+        run: npx electron-builder --config desktop/electron-builder.json --win
+
+      - name: Upload exe artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cash-you-windows-x64
+          path: dist-desktop/*.exe
+          if-no-files-found: error
+          retention-days: 14

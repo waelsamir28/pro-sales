@@ -7,3 +7,7 @@ coverage/
 .env
 .env.local
 .DS_Store
+
+# نسخ سطح المكتب المولّدة
+desktop-build/
+dist-desktop/

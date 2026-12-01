@@ -1,0 +1,51 @@
+{
+  "appId": "com.cashyou.pos",
+  "productName": "CASH YOU",
+  "electronVersion": "45.5.0",
+  "asar": false,
+  "npmRebuild": false,
+  "directories": {
+    "app": "desktop-build/app",
+    "output": "dist-desktop"
+  },
+  "files": [
+    "**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "desktop-build/server",
+      "to": "server",
+      "filter": [
+        "**/*"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "CASH YOU"
+  },
+  "portable": {
+    "artifactName": "CASH-YOU-portable-${arch}.exe"
+  },
+  "artifactName": "CASH-YOU-setup-${arch}.${ext}"
+}
