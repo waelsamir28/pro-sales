@@ -9,7 +9,7 @@ import { createSession, getCurrentUser, hashPassword, hashPin, hashToken, public
 import { defaultSettings, round } from "@/lib/types";
 import { validatePasswordStrength, validatePin } from "@/lib/password";
 import { attemptKey, clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
-import { verifyActivationCode } from "@/lib/license";
+import { licenseLocked, verifyActivationCode } from "@/lib/license";
 import { toBaseQuantity, validateUnit } from "@/lib/units";
 import { allocateFEFO, daysUntilExpiry } from "@/lib/batches";
 import { generateSchedule } from "@/lib/installments";
@@ -79,6 +79,9 @@ export async function GET(request: NextRequest) {
     if (!anyUser) { const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); return NextResponse.json({ setupRequired: true, loginRequired: true, storeName: config?.data.storeName || defaultSettings.storeName, logo: config?.data.logo || "" }, { status: 401 }); }
     const user = await getCurrentUser();
     if (!user) { const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); return NextResponse.json({ loginRequired: true, storeName: config?.data.storeName || defaultSettings.storeName, logo: config?.data.logo || "" }, { status: 401 }); }
+    // انتهاء الاشتراك يقفل التطبيق: لا بيانات ولا نسخ احتياطي حتى يُفعَّل كود جديد
+    const [licenseConfig] = await db.select().from(s.settings).where(eq(s.settings.id, 1));
+    if (licenseLocked(licenseConfig?.data, new Date())) return NextResponse.json({ licenseLocked: true, licensePlan: licenseConfig?.data.licensePlan || "", licenseExpires: licenseConfig?.data.licenseExpires || "", storeName: licenseConfig?.data.storeName || defaultSettings.storeName, logo: licenseConfig?.data.logo || "", currentUser: publicUser(user) }, { status: 402 });
     const view = request.nextUrl.searchParams.get("view") || "";
     const params = request.nextUrl.searchParams;
     // اقتراح 4: النسخة الاحتياطية (عادية أو مشفرة)
@@ -303,6 +306,12 @@ export async function POST(request: NextRequest) {
   try {
     const origin = request.headers.get("origin"); if (origin && new URL(origin).host !== request.headers.get("host") && new URL(origin).host !== request.headers.get("x-forwarded-host")) throw new InputError("طلب غير مسموح", 403);
     await ensureSeed(); const b = await request.json(); const action = String(b.action || "");
+    // الاشتراك المنتهي: مسموح فقط بتسجيل الدخول/الخروج والتفعيل والاتصال، وكل ما عداها مقفل
+    const LOCK_EXEMPT_ACTIONS = new Set(["login", "pinLogin", "logout", "activate", "testConnection"]);
+    if (!LOCK_EXEMPT_ACTIONS.has(action)) {
+      const [lockConfig] = await db.select().from(s.settings).where(eq(s.settings.id, 1));
+      if (licenseLocked(lockConfig?.data, new Date())) throw new InputError("انتهى اشتراك PRO SALES. أدخل كود التفعيل الجديد للمتابعة", 402);
+    }
     // اقتراح 2: تسجيل الدخول بكلمة المرور مع حد محاولات في قاعدة البيانات
     if (action === "login") {
       const key = attemptKey(clientIp(request), String(b.username || ""));

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateKeyPairSync, sign, createPublicKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { LICENSE_PUBLIC_KEY_PEM, verifyActivationCode } from "@/lib/license";
+import { LICENSE_PUBLIC_KEY_PEM, licenseLocked, verifyActivationCode } from "@/lib/license";
 
 const pair = generateKeyPairSync("ed25519");
 const testPrivatePem = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -76,5 +76,26 @@ describe("support page signer (round trip)", () => {
     }
     // كود مصدّر لجهاز لا يُقبل على جهاز آخر
     expect(() => verifyActivationCode(codes[0].code, "OTHER-DEVICE-0000", now, testPublicPem)).toThrow("لجهاز آخر");
+  });
+});
+
+describe("subscription lock", () => {
+  const day = (d: string) => new Date(`${d}T12:00:00Z`);
+  it("locks an activated subscription after its last day", () => {
+    expect(licenseLocked({ license: "active", licenseExpires: "2026-11-30" }, day("2026-12-01"))).toBe(true);
+  });
+  it("keeps the last day of the subscription open until 23:59:59 UTC", () => {
+    expect(licenseLocked({ license: "active", licenseExpires: "2026-12-01" }, day("2026-12-01"))).toBe(false);
+    expect(licenseLocked({ license: "active", licenseExpires: "2026-12-01" }, new Date("2026-12-02T00:00:00Z"))).toBe(true);
+  });
+  it("does not lock lifetime licenses (no expiry date)", () => {
+    expect(licenseLocked({ license: "active", licenseExpires: "" }, day("2099-01-01"))).toBe(false);
+  });
+  it("does not lock an unactivated (trial) install", () => {
+    expect(licenseLocked({ license: "", licenseExpires: "" }, day("2099-01-01"))).toBe(false);
+    expect(licenseLocked(undefined, day("2099-01-01"))).toBe(false);
+  });
+  it("does not lock a subscription that is still running", () => {
+    expect(licenseLocked({ license: "active", licenseExpires: "2027-06-01" }, day("2026-12-01"))).toBe(false);
   });
 });

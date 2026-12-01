@@ -2,8 +2,11 @@
 ; يُبنى في CI بعد إنتاج مجلد win-unpacked عبر electron-builder (target: dir).
 ; المتغيرات تُمرَّر من سطر الأوامر: SRCDIR و OUTFILE و APPVERSION.
 ;
-; ملاحظة تصميمية: الصفحات الأربع المخصّصة (شاشة البداية، الانتهاء، الشرائح، شاشة الإطلاق)
-; تُبنى بـ nsDialogs. صفحة التثبيت تستخدم صفحة NSIS الأصلية مع سطر متحرّك فوق شريط التقدّم.
+; ملاحظات على الكتابة (مهمة لتجنّب إغلاق المثبّت فجأة):
+;  - مخرجات System::Call تُكتب في سجلات رقمية فقط: .r0 .. .r9 ثم تُنقل إلى متغيّر بـ StrCpy.
+;  - قيم الأعداد عشرية (لا 0x) لتعمل مع System وnsDialogs بلا لبس.
+;  - كل صفحة مخصّصة لها زر واضح للمتابعة، فلا توجد صفحة بلا مخرج.
+;  - سجلّ التشغيل: %TEMP%\pro-sales-setup.log لتشخيص أي توقف.
 Unicode true
 ManifestDPIAware true
 !include "nsDialogs.nsh"
@@ -25,14 +28,14 @@ ManifestDPIAware true
 !define APPID "com.cashyou.pos"
 !define PUBLISHER "م / وائل الجمال"
 !define FOOTER "${APPNAME} ${APPVERSION}   |   تنفيذ م / وائل الجمال   |   01222355769"
-
-; حجم النافذة بالبكسل (أكبر من الافتراضي) وزوايا مستديرة
-!define WIN_W 760
-!define WIN_H 540
-!define WIN_RADIUS 28
-; نفس الحجم بوحدات الحوار (DU) لتخطيط nsDialogs
-!define DU_W 447
-!define DU_H 270
+!define CW 760          ; عرض عميل النافذة بالبكسل
+!define CH 520          ; ارتفاع عميل النافذة بالبكسل
+!define PH 460          ; ارتفاع منطقة المحتوى (فوق شريط الأزرار السفلي)
+!define RADIUS 28       ; نصف قطر الزوايا (SetWindowRgn)
+!define WS_CHILD_VISIBLE 1342177280   ; WS_CHILD | WS_VISIBLE
+!define PBS_SMOOTH_STYLE 1342177281   ; WS_CHILD | WS_VISIBLE | PBS_SMOOTH
+!define WM_USER_PBSETPOS 1026         ; PBM_SETPOS
+!define WM_USER_PBSETRANGE 1030       ; PBM_SETRANGE32
 
 Name "${APPNAME}"
 Caption "${APPNAME} ${APPVERSION}"
@@ -42,15 +45,18 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-Icon "..\assets\icon.ico"
-UninstallIcon "..\assets\icon.ico"
-BrandingText " "
+Icon "../assets/icon.ico"
+UninstallIcon "../assets/icon.ico"
+BrandingText "${FOOTER}"
 BGGradient 0B1B2E 16325A
 InstallColors FFFFFF 0B1B2E
 
 Var FontText
 Var FontTitle
 Var FontSmall
+Var BaseX
+Var BaseY
+Var PageHwnd
 Var Ctl
 Var Img1
 Var Img2
@@ -61,50 +67,39 @@ Var SlideTitle
 Var SlideDesc
 Var SplashBar
 Var SplashValue
-Var TickerHwnd
-Var TickerIndex
-Var TickerFunc
 Var RectPtr
-Var RectL
-Var RectT
-Var RectR
-Var RectB
+Var OuterW
+Var OuterH
+Var ScreenX
+Var ScreenY
+Var RoundRgn
 
 ; الترتيب: شاشة بداية ← التثبيت ← الانتهاء ← الشرائح ← شاشة الإطلاق
 Page custom PageSplash1
-Page instfiles "" InstFilesShow
+Page instfiles
 Page custom PageFinish
 Page custom PageSlides
 Page custom PageSplash2
 
-Function .onInit
-  InitPluginsDir
-  File /oname=$PLUGINSDIR\Cairo-Regular.ttf "fonts\Cairo-Regular.ttf"
-  File /oname=$PLUGINSDIR\Cairo-Bold.ttf "fonts\Cairo-Bold.ttf"
-  File /oname=$PLUGINSDIR\splash-1.bmp "art\splash-1.bmp"
-  File /oname=$PLUGINSDIR\splash-2.bmp "art\splash-2.bmp"
-  File /oname=$PLUGINSDIR\slide-1.bmp "art\slide-1.bmp"
-  File /oname=$PLUGINSDIR\slide-2.bmp "art\slide-2.bmp"
-  File /oname=$PLUGINSDIR\slide-3.bmp "art\slide-3.bmp"
-  File /oname=$PLUGINSDIR\slide-4.bmp "art\slide-4.bmp"
-  ; تحميل خط Cairo للمثبّت حتى لو لم يكن مثبّتاً على الجهاز
-  System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Regular.ttf", i 0x10, i 0) i .r0'
-  System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Bold.ttf", i 0x10, i 0) i .r0'
-  ; الخطوط: نص عادي (-18)، عنوان (-30 عريض)، تذييل صغير (-14)
-  System::Call 'gdi32::CreateFontW(i -18, i 0, i 0, i 0, i 400, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r1'
-  System::Call 'gdi32::CreateFontW(i -30, i 0, i 0, i 0, i 700, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r2'
-  System::Call 'gdi32::CreateFontW(i -14, i 0, i 0, i 0, i 400, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r3'
-  StrCpy $FontText $1
-  StrCpy $FontTitle $2
-  StrCpy $FontSmall $3
-FunctionEnd
+!macro LOG TEXT
+  Push $R9
+  FileOpen $R9 "$TEMP\pro-sales-setup.log" a
+  FileWrite $R9 "${TEXT}$\r$\n"
+  FileClose $R9
+  Pop $R9
+!macroend
 
-Function .onGUIInit
-  ; نافذة أكبر، وزوايا مستديرة (أسلوب Windows 11)
-  System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i 0, i 0, i ${WIN_W}, i ${WIN_H}, i 0x0006)'
-  System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i ${WIN_W}, i ${WIN_H}, i ${WIN_RADIUS}, i ${WIN_RADIUS}) p .r0'
-  System::Call 'user32::SetWindowRgn(p $HWNDPARENT, p r0, i 1)'
-FunctionEnd
+; يحوّل البكسل (x y w h) إلى وحدات حوار في $R0..$R3 حسب خط النظام
+!macro DU x y w h
+  IntOp $R0 ${x} * 4
+  IntOp $R0 $R0 / $BaseX
+  IntOp $R1 ${y} * 8
+  IntOp $R1 $R1 / $BaseY
+  IntOp $R2 ${w} * 4
+  IntOp $R2 $R2 / $BaseX
+  IntOp $R3 ${h} * 8
+  IntOp $R3 $R3 / $BaseY
+!macroend
 
 !macro HideFrameButtons
   GetDlgItem $0 $HWNDPARENT 1
@@ -115,136 +110,183 @@ FunctionEnd
   ShowWindow $0 ${SW_HIDE}
 !macroend
 
-!macro Footer
-  ${NSD_CreateLabel} 0 254 ${DU_W} 11 "${FOOTER}"
-  Pop $Ctl
-  SendMessage $Ctl ${WM_SETFONT} $FontSmall 1
-  SetCtlColors $Ctl 9FB3C8 08111F
-!macroend
+Function .onInit
+  InitPluginsDir
+  !insertmacro LOG "=== PRO SALES setup ${APPVERSION} started"
+  File /oname=$PLUGINSDIR\Cairo-Regular.ttf "fonts/Cairo-Regular.ttf"
+  File /oname=$PLUGINSDIR\Cairo-Bold.ttf "fonts/Cairo-Bold.ttf"
+  File /oname=$PLUGINSDIR\splash-1.bmp "art/splash-1.bmp"
+  File /oname=$PLUGINSDIR\splash-2.bmp "art/splash-2.bmp"
+  File /oname=$PLUGINSDIR\slide-1.bmp "art/slide-1.bmp"
+  File /oname=$PLUGINSDIR\slide-2.bmp "art/slide-2.bmp"
+  File /oname=$PLUGINSDIR\slide-3.bmp "art/slide-3.bmp"
+  File /oname=$PLUGINSDIR\slide-4.bmp "art/slide-4.bmp"
+  ; خط Cairo للمثبّت حتى لو لم يكن مثبّتاً على الجهاز (FR_PRIVATE = 16)
+  System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Regular.ttf", i 16, i 0) i .r0'
+  System::Call 'gdi32::AddFontResourceExW(t "$PLUGINSDIR\Cairo-Bold.ttf", i 16, i 0) i .r0'
+  ; خطوط بحجم ثابت: نص عادي، عنوان عريض، تذييل صغير. (ARABIC_CHARSET = 178، CLEARTYPE = 5)
+  System::Call 'gdi32::CreateFontW(i -18, i 0, i 0, i 0, i 400, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r1'
+  System::Call 'gdi32::CreateFontW(i -30, i 0, i 0, i 0, i 700, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r2'
+  System::Call 'gdi32::CreateFontW(i -14, i 0, i 0, i 0, i 400, i 0, i 0, i 0, i 178, i 0, i 0, i 5, i 0, t "Cairo") p .r3'
+  StrCpy $FontText $1
+  StrCpy $FontTitle $2
+  StrCpy $FontSmall $3
+  ; وحدات الحوار للخط الحالي: الكلمة الدنيا = عرض، والكلمة العليا = ارتفاع
+  System::Call 'user32::GetDialogBaseUnits() i .r0'
+  IntOp $BaseX $0 & 0xFFFF
+  IntOp $BaseY $0 >> 16
+  !insertmacro LOG "base units set"
+FunctionEnd
 
-; ---- شاشة 1: صورة البداية (تنتقل تلقائياً بعد ثانيتين ونصف) ----
-Function PageSplash1
-  !insertmacro HideFrameButtons
+Function .onGUIInit
+  ; النافذة بحجم عميل CW×CH بالضبط، في منتصف الشاشة، بزوايا مستديرة
+  System::Call "*(i,i,i,i) p .r9"
+  StrCpy $RectPtr $9
+  System::Call 'user32::GetWindowRect(p $HWNDPARENT, p $RectPtr)'
+  System::Call "*$RectPtr(i .r2, i .r3, i .r4, i .r5)"
+  IntOp $OuterW $4 - $2
+  IntOp $OuterH $5 - $3
+  System::Call 'user32::GetClientRect(p $HWNDPARENT, p $RectPtr)'
+  System::Call "*$RectPtr(i .r2, i .r3, i .r4, i .r5)"
+  ; الإطار = النافذة الكاملة - منطقة العميل
+  IntOp $OuterW $OuterW - $4
+  IntOp $OuterH $OuterH - $5
+  IntOp $OuterW $OuterW + ${CW}
+  IntOp $OuterH $OuterH + ${CH}
+  System::Free $RectPtr
+  System::Call 'user32::GetSystemMetrics(i 0) i .r5'
+  System::Call 'user32::GetSystemMetrics(i 1) i .r6'
+  IntOp $ScreenX $5 - $OuterW
+  IntOp $ScreenX $ScreenX / 2
+  IntOp $ScreenY $6 - $OuterH
+  IntOp $ScreenY $ScreenY / 2
+  ; SWP_NOZORDER = 4
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i $ScreenX, i $ScreenY, i $OuterW, i $OuterH, i 4)'
+  System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i $OuterW, i $OuterH, i ${RADIUS}, i ${RADIUS}) p .r7'
+  StrCpy $RoundRgn $7
+  System::Call 'user32::SetWindowRgn(p $HWNDPARENT, p $RoundRgn, i 1)'
+  !insertmacro LOG "window centered"
+FunctionEnd
+
+; ينشئ حوار الصفحة بحجم منطقة المحتوى
+Function NewPage
   nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateBitmap} 0 0 ${DU_W} 250 ""
+  Pop $PageHwnd
+  System::Call 'user32::MoveWindow(p $PageHwnd, i 0, i 0, i ${CW}, i ${PH}, i 1)'
+FunctionEnd
+
+Function .onInstFailed
+  !insertmacro LOG "install FAILED"
+FunctionEnd
+
+Function .onUserAbort
+  !insertmacro LOG "user abort (cancel)"
+FunctionEnd
+
+; ---- شاشة 1: صورة البداية (تنتقل تلقائياً، وزر متابعة دائماً) ----
+Function PageSplash1
+  !insertmacro LOG "page splash1"
+  !insertmacro HideFrameButtons
+  Call NewPage
+  !insertmacro DU 0 0 ${CW} 400
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Ctl
-  ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-1.bmp" 1
-  ${NSD_CreateLabel} 0 236 ${DU_W} 12 "جارٍ تجهيز المثبّت..."
+  ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-1.bmp" $R9
+  !insertmacro DU 250 412 260 22
+  ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "جارٍ تجهيز المثبّت..."
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   SetCtlColors $Ctl FFFFFF transparent
+  !insertmacro DU 300 432 160 30
+  ${NSD_CreateButton} $R0 $R1 $R2 $R3 "متابعة"
+  Pop $Ctl
+  SendMessage $Ctl ${WM_SETFONT} $FontText 1
+  ${NSD_OnClick} $Ctl OnSplash1Next
   ${NSD_CreateTimer} OnSplash1Done 2500
   nsDialogs::Show
+  ${NSD_KillTimer} OnSplash1Done
 FunctionEnd
 
 Function OnSplash1Done
   ${NSD_KillTimer} OnSplash1Done
+  !insertmacro LOG "splash1 timer: next"
   SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
 FunctionEnd
 
-; ---- صفحة التثبيت: سطر متحرّك فوق شريط التقدّم يُظهر أن المثبّت لم يتجمّد ----
-Function InstFilesShow
-  ; أزرار التنقّل تُعاد إلى موضع الحجم الجديد
-  GetDlgItem $0 $HWNDPARENT 1
-  System::Call 'user32::MoveWindow(p r0, i 530, i 470, i 110, i 34, i 1)'
-  GetDlgItem $0 $HWNDPARENT 2
-  System::Call 'user32::MoveWindow(p r0, i 650, i 470, i 90, i 34, i 1)'
-
-  ; موضع شريط التقدّم (المعرّف 1004) بإحداثيات العميل
-  GetDlgItem $0 $HWNDPARENT 1004
-  System::Call "*(i,i,i,i) p .RectPtr"
-  System::Call 'user32::GetWindowRect(p r0, p $RectPtr)'
-  System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p $RectPtr, i 2)'
-  System::Call "*$RectPtr(i .RectL, i .RectT, i .RectR, i .RectB)"
-  System::Free $RectPtr
-  ; RectB يصبح y للسطر (فوق الشريط بـ 30 بكسل)، و RectR يصبح العرض
-  IntOp $RectB $RectT - 30
-  IntOp $RectR $RectR - $RectL
-
-  ; السطر: فوق الشريط بـ 30 بكسل، بعرض الشريط
-  System::Call 'user32::CreateWindowExW(i 0, t "STATIC", t "جارٍ التثبيت... المثبّت يعمل بشكل طبيعي", i 0x50000000, i $RectL, i $RectB, i $RectR, i 22, p $HWNDPARENT, p 0, p 0, p 0) p .TickerHwnd'
-  SendMessage $TickerHwnd ${WM_SETFONT} $FontText 1
-  StrCpy $TickerIndex 0
-  GetFunctionAddress $TickerFunc OnTickerTick
-  System::Call 'user32::SetTimer(p $HWNDPARENT, i 4242, i 900, p $TickerFunc)'
+Function OnSplash1Next
+  !insertmacro LOG "splash1 button: next"
+  ${NSD_KillTimer} OnSplash1Done
+  SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
 FunctionEnd
 
-Function OnTickerTick
-  IntOp $TickerIndex $TickerIndex + 1
-  IntOp $0 $TickerIndex % 4
-  ${If} $0 == 0
-    SendMessage $TickerHwnd ${WM_SETTEXT} 0 "STR:جارٍ التثبيت... المثبّت يعمل بشكل طبيعي"
-  ${ElseIf} $0 == 1
-    SendMessage $TickerHwnd ${WM_SETTEXT} 0 "STR:جارٍ نسخ الملفات... لا تُغلق المثبّت"
-  ${ElseIf} $0 == 2
-    SendMessage $TickerHwnd ${WM_SETTEXT} 0 "STR:جارٍ تجهيز الاختصارات وتسجيل البرنامج"
-  ${Else}
-    SendMessage $TickerHwnd ${WM_SETTEXT} 0 "STR:قد تستغرق العملية دقيقة، شكراً لصبرك"
-  ${EndIf}
-FunctionEnd
-
-; ---- صفحة الانتهاء ----
+; ---- الانتهاء ----
 Function PageFinish
+  !insertmacro LOG "page finish"
   !insertmacro HideFrameButtons
-  nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateLabel} 24 55 400 25 "اكتمل التثبيت بنجاح"
+  Call NewPage
+  !insertmacro DU 40 70 680 36
+  ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "اكتمل التثبيت بنجاح"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontTitle 1
   SetCtlColors $Ctl FFFFFF transparent
-  ${NSD_CreateLabel} 24 88 400 30 "تعرّف على ${APPNAME} في الشرائح التالية، ثم ابدأ العمل مباشرة."
+  !insertmacro DU 40 120 680 60
+  ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "تعرّف على ${APPNAME} في الشرائح التالية، ثم ابدأ العمل مباشرة."
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   SetCtlColors $Ctl C9D6E4 transparent
-  ${NSD_CreateButton} 306 215 118 20 "نكست"
+  !insertmacro DU 600 380 120 36
+  ${NSD_CreateButton} $R0 $R1 $R2 $R3 "التالي"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   ${NSD_OnClick} $Ctl OnFinishNext
-  !insertmacro Footer
   nsDialogs::Show
 FunctionEnd
 
 Function OnFinishNext
+  !insertmacro LOG "finish: next"
   SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
 FunctionEnd
 
 ; ---- الشرائح الأربع ----
 Function PageSlides
+  !insertmacro LOG "page slides"
   !insertmacro HideFrameButtons
   StrCpy $SlideIndex 0
-  nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateBitmap} 24 55 200 120 ""
+  Call NewPage
+  !insertmacro DU 40 70 340 240
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img1
-  ${NSD_SetImage} $Img1 "$PLUGINSDIR\slide-1.bmp" 1
-  ${NSD_CreateBitmap} 24 55 200 120 ""
+  ${NSD_SetImage} $Img1 "$PLUGINSDIR\slide-1.bmp" $R9
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img2
-  ${NSD_SetImage} $Img2 "$PLUGINSDIR\slide-2.bmp" 1
-  ${NSD_CreateBitmap} 24 55 200 120 ""
+  ${NSD_SetImage} $Img2 "$PLUGINSDIR\slide-2.bmp" $R9
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img3
-  ${NSD_SetImage} $Img3 "$PLUGINSDIR\slide-3.bmp" 1
-  ${NSD_CreateBitmap} 24 55 200 120 ""
+  ${NSD_SetImage} $Img3 "$PLUGINSDIR\slide-3.bmp" $R9
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img4
-  ${NSD_SetImage} $Img4 "$PLUGINSDIR\slide-4.bmp" 1
-  ${NSD_CreateLabel} 241 60 188 20 ""
+  ${NSD_SetImage} $Img4 "$PLUGINSDIR\slide-4.bmp" $R9
+  !insertmacro DU 410 90 310 30
+  ${NSD_CreateLabel} $R0 $R1 $R2 $R3 ""
   Pop $SlideTitle
   SendMessage $SlideTitle ${WM_SETFONT} $FontTitle 1
   SetCtlColors $SlideTitle FFFFFF transparent
-  ${NSD_CreateLabel} 241 88 188 75 ""
+  !insertmacro DU 410 130 310 130
+  ${NSD_CreateLabel} $R0 $R1 $R2 $R3 ""
   Pop $SlideDesc
   SendMessage $SlideDesc ${WM_SETFONT} $FontText 1
   SetCtlColors $SlideDesc C9D6E4 transparent
-  ${NSD_CreateButton} 24 215 100 20 "تخطّى الكل"
+  !insertmacro DU 40 340 160 40
+  ${NSD_CreateButton} $R0 $R1 $R2 $R3 "تخطّى الكل"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   ${NSD_OnClick} $Ctl OnSlideSkip
-  ${NSD_CreateButton} 324 215 100 20 "نكست"
+  !insertmacro DU 570 340 150 40
+  ${NSD_CreateButton} $R0 $R1 $R2 $R3 "التالي"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   ${NSD_OnClick} $Ctl OnSlideNext
   Call ShowSlide
-  !insertmacro Footer
   nsDialogs::Show
 FunctionEnd
 
@@ -270,6 +312,7 @@ Function ShowSlide
     ${NSD_SetText} $SlideTitle "بياناتك آمنة"
     ${NSD_SetText} $SlideDesc "نسخ احتياطي تلقائي مع اختبار استعادة، وصلاحيات لكل مستخدم."
   ${EndIf}
+  !insertmacro LOG "slide shown"
 FunctionEnd
 
 Function OnSlideNext
@@ -282,45 +325,57 @@ Function OnSlideNext
 FunctionEnd
 
 Function OnSlideSkip
+  !insertmacro LOG "slides: next/skip to splash2"
   SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
 FunctionEnd
 
 ; ---- شاشة الإطلاق: شريط تقدّم ثم فتح البرنامج ----
 Function PageSplash2
+  !insertmacro LOG "page splash2"
   !insertmacro HideFrameButtons
   StrCpy $SplashValue 0
-  nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateBitmap} 0 0 ${DU_W} 250 ""
+  Call NewPage
+  !insertmacro DU 0 0 ${CW} 400
+  ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Ctl
-  ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-2.bmp" 1
-  nsDialogs::CreateControl "msctls_progress32" 0x50000001 0 100 243 247 6
+  ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-2.bmp" $R9
+  !insertmacro DU 180 412 400 8
+  nsDialogs::CreateControl "msctls_progress32" ${PBS_SMOOTH_STYLE} 0 $R0 $R1 $R2 $R3
   Pop $SplashBar
-  SendMessage $SplashBar 0x406 0 100
+  SendMessage $SplashBar ${WM_USER_PBSETRANGE} 0 100
+  !insertmacro DU 300 432 160 30
+  ${NSD_CreateButton} $R0 $R1 $R2 $R3 "فتح البرنامج"
+  Pop $Ctl
+  SendMessage $Ctl ${WM_SETFONT} $FontText 1
+  ${NSD_OnClick} $Ctl OnSplash2Launch
   ${NSD_CreateTimer} OnSplash2Tick 40
   nsDialogs::Show
+  ${NSD_KillTimer} OnSplash2Tick
 FunctionEnd
 
 Function OnSplash2Tick
   IntOp $SplashValue $SplashValue + 3
-  SendMessage $SplashBar 0x402 $SplashValue 0
+  SendMessage $SplashBar ${WM_USER_PBSETPOS} $SplashValue 0
   ${If} $SplashValue >= 100
     ${NSD_KillTimer} OnSplash2Tick
-    Exec '"$INSTDIR\${APPEXE}"'
-    Quit
+    Call OnSplash2Launch
   ${EndIf}
 FunctionEnd
 
-Function .onInstSuccess
-  ; إيقاف السطر المتحرّك بعد انتهاء النسخ
-  System::Call 'user32::KillTimer(p $HWNDPARENT, i 4242)'
+Function OnSplash2Launch
+  ${NSD_KillTimer} OnSplash2Tick
+  !insertmacro LOG "launching app"
+  Exec '"$INSTDIR\${APPEXE}"'
+  Quit
 FunctionEnd
 
 ; ---- قسم التثبيت ----
 Section "Install"
+  !insertmacro LOG "section install: start"
   SetOutPath "$INSTDIR"
   DetailPrint "جارٍ نسخ الملفات..."
-  File /r "${SRCDIR}\*.*"
+  File /r "${SRCDIR}/*.*"
+  !insertmacro LOG "section install: files copied"
   DetailPrint "جارٍ إنشاء الاختصارات وتسجيل البرنامج..."
   WriteUninstaller "$INSTDIR\Uninstall ${APPNAME}.exe"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
@@ -334,6 +389,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}" "UninstallString" '"$INSTDIR\Uninstall ${APPNAME}.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}" "NoRepair" 1
+  !insertmacro LOG "section install: done"
 SectionEnd
 
 Section "un.Uninstall"

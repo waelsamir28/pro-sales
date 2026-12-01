@@ -30,3 +30,11 @@ export function verifyActivationCode(code: string, deviceId: string, now: Date, 
   if (expires && now.getTime() > new Date(`${expires}T23:59:59Z`).getTime()) throw new Error("انتهت صلاحية كود التفعيل. تواصل مع الدعم");
   return { plan: PLAN_LABELS[payload.plan], expires };
 }
+
+// الاشتراك المفعّل المنتهي يقفل التطبيق. النسخة غير المفعّلة (التجريبية) والباقة مدى الحياة لا تنتهي.
+// تُحسب على الخادم فقط بوقت الخادم، فتغيير ساعة الجهاز لا يفتح القفل.
+export function licenseLocked(settings: { license?: string; licenseExpires?: string } | null | undefined, now: Date): boolean {
+  if (!settings || settings.license !== "active" || !settings.licenseExpires) return false;
+  const end = new Date(`${settings.licenseExpires}T23:59:59Z`).getTime();
+  return Number.isFinite(end) && now.getTime() > end;
+}
