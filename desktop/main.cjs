@@ -19,8 +19,17 @@ function fail(error) {
   app.quit();
 }
 
+const ELEVATED_MESSAGE = [
+  "البرنامج يعمل بصلاحيات المسؤول (Administrator)، وقاعدة البيانات المضمّنة لا تعمل بهذه الصلاحيات.",
+  "",
+  "أغلق البرنامج ثم شغّله بالنقر العادي دون «تشغيل كمسؤول».",
+  "وإذا كان الاختصار يُشغَّل كمسؤول: انقر بزر الفأرة الأيمن على الاختصار ← خصائص ← التوافق، ثم ألغِ تحديد «تشغيل هذا البرنامج كمسؤول».",
+].join("\n");
+
 async function start() {
   fs.mkdirSync(logDir(), { recursive: true });
+  // نتحقق قبل تشغيل PostgreSQL، حتى تظهر رسالة واضحة بدل خطأ PostgreSQL الإنجليزي
+  if (await runtime.isElevated()) throw new Error(ELEVATED_MESSAGE);
   const dataRoot = app.getPath("userData");
   const password = runtime.loadOrCreateSecret(path.join(dataRoot, "db-secret.txt"));
   const pgPort = await runtime.freePort();

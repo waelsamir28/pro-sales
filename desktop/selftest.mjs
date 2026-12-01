@@ -34,6 +34,7 @@ try {
     logFile: path.join(logDir, "postgres.log"),
   });
   check("embedded postgres started", pg.url.includes("/cash_you"));
+  check("process is not elevated (PostgreSQL requires it)", !(await runtime.isElevated()));
 
   const appPort = await runtime.freePort();
   server = runtime.startServer({ serverDir, port: appPort, databaseUrl: pg.url, logFile: path.join(logDir, "server.log") });

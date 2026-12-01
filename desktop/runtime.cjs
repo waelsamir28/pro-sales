@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -15,6 +15,22 @@ function freePort() {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address();
       server.close(() => resolve(port));
+    });
+  });
+}
+
+// تشغيل كمسؤول: PostgreSQL يرفض العمل بصلاحيات المسؤول (Administrator).
+// مستوى السلامة "High" (S-1-16-12288) يظهر في `whoami /groups` فقط عندما تكون العملية مرفوعة الصلاحيات، ومعرّف SID لا يتغير بلغة النظام.
+function isElevatedOutput(text) {
+  return String(text).includes("S-1-16-12288");
+}
+
+function isElevated() {
+  if (process.platform !== "win32") return Promise.resolve(false);
+  return new Promise(resolve => {
+    execFile("whoami", ["/groups"], { windowsHide: true, timeout: 10000 }, (error, stdout) => {
+      if (error) return resolve(false);
+      resolve(isElevatedOutput(stdout));
     });
   });
 }
@@ -122,4 +138,4 @@ async function waitForHttp(url, { timeoutMs = 120000, isAlive = () => true } = {
   throw new Error(`انتهت مهلة تشغيل الخادم (${last})`);
 }
 
-module.exports = { freePort, loadOrCreateSecret, startPostgres, startServer, waitForHttp, tailFile };
+module.exports = { freePort, loadOrCreateSecret, startPostgres, startServer, waitForHttp, tailFile, isElevated, isElevatedOutput };
