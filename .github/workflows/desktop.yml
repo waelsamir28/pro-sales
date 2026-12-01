@@ -34,7 +34,8 @@ jobs:
       - name: Self-test as a standard (non-admin) Windows user
         timeout-minutes: 25
         shell: pwsh
-        run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-selftest" -Repo "$env:GITHUB_WORKSPACE"'
+        run: |
+          & "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-selftest" -Repo "$env:GITHUB_WORKSPACE" -WritablePaths "$env:GITHUB_WORKSPACE\desktop-build\app\node_modules\@embedded-postgres"
 
       - name: Package Windows installer and portable exe
         shell: pwsh
@@ -56,7 +57,8 @@ jobs:
       - name: Self-test packaged app as a standard user
         timeout-minutes: 25
         shell: pwsh
-        run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-packaged" -Repo "$env:GITHUB_WORKSPACE" -Packaged "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources" -Exe "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\pro-sales.exe" -WritablePaths "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources\app\node_modules\@embedded-postgres"'
+        run: |
+          & "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-packaged" -Repo "$env:GITHUB_WORKSPACE" -Packaged "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources" -Exe "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\pro-sales.exe" -WritablePaths "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources\app\node_modules\@embedded-postgres"
 
       # تقرير حجم: أكبر الملفات وعددها، يظهر كـ notice في صفحة التشغيل لتحسين حجم التثبيت
       - name: Report packaged size
