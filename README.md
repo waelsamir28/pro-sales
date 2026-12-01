@@ -1,4 +1,4 @@
-# CASH YOU | كاش يو
+# CASH ME | كاش يو
 
 Arabic-first, RTL enterprise point of sale, inventory and account-management web application, built with Next.js App Router, TypeScript, React, PostgreSQL and Drizzle ORM. Cairo fonts are hosted locally.
 

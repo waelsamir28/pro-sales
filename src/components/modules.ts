@@ -15,5 +15,4 @@ export const modules: AppModule[] = [
   { id: "users", title: "المستخدمين والصلاحيات", description: "فريق منظم، بيانات آمنة", icon: ShieldCheck, color: "#9e73b3", tint: "#f8f1fa", group: "النظام" },
   { id: "settings", title: "الإعدادات الشاملة", description: "مساحة عمل على ذوقك", icon: Settings2, color: "#6a8296", tint: "#f0f4f7", group: "النظام" },
   { id: "database", title: "ربط قاعدة البيانات", description: "اتصال آمن ونسخ احتياطي", icon: Database, color: "#499c96", tint: "#eef8f6", group: "النظام" },
-  { id: "license", title: "تفعيل البرنامج", description: "خطوتك نحو نمو مستمر", icon: BadgeCheck, color: "#b59645", tint: "#fbf8ed", group: "النظام" },
 ];

@@ -31,6 +31,8 @@ export interface Settings {
   whatsappEnabled: boolean; smsEnabled: boolean; autoReminders: boolean;
   // اقتراح 4: النسخ الاحتياطي التلقائي
   autoBackupEnabled: boolean;
+  // الخط والمظهر: نوع الخط، السُمك، تباعد الحروف، خلفية البطاقات، حجم البطاقات والبانر
+  fontFamily: string; fontWeight: number; textSpacing: number; cardBackground: string; cardSize: number; bannerSize: number;
 }
 export interface AppData { products: Product[]; parties: Party[]; invoices: Invoice[]; invoiceItems: InvoiceItem[]; ledger: LedgerEntry[]; installments: Installment[]; cashEntries: CashEntry[]; users: User[]; shifts: Shift[]; settings: Settings; currentUser: User; productUnits: ProductUnit[]; batches: Batch[]; purchaseOrders: PurchaseOrder[]; purchaseOrderItems: PurchaseOrderItem[]; quotations: Quotation[]; quotationItems: QuotationItem[]; reservations: Reservation[]; notifications: NotificationRow[]; backupRuns: BackupRun[] }
 export const defaultSettings: Settings = {
@@ -40,6 +42,7 @@ export const defaultSettings: Settings = {
   moneyBoxes: [{ background: "#1e3a8a", color: "#ffffff" }, { background: "#fef08a", color: "#166534" }, { background: "#dcfce7", color: "#15803d" }, { background: "#e0f2fe", color: "#0369a1" }, { background: "#ede9fe", color: "#5b21b6" }],
   showStats: true, showChart: true, showTransactions: true, showStock: true, license: "", licensePlan: "",
   printAgentUrl: "http://127.0.0.1:9100", cashDrawerEnabled: false,
+  fontFamily: "cairo", fontWeight: 400, textSpacing: 0, cardBackground: "dark", cardSize: 100, bannerSize: 100,
   whatsappEnabled: false, smsEnabled: false, autoReminders: false,
   autoBackupEnabled: false,
 };

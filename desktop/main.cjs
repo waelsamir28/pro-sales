@@ -1,9 +1,11 @@
 "use strict";
 // نقطة دخول Electron: تشغّل PostgreSQL المضمّن ثم خادم Next.js، ثم تفتح نافذة التطبيق على 127.0.0.1.
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, shell, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const runtime = require("./runtime.cjs");
+// اسم المنتج صار CASH ME، لكن بيانات العملاء الحالية في مجلد "pro-sales": نُبقي المسار كما هو حتى لا تختفي البيانات بعد التحديث
+app.setPath("userData", path.join(app.getPath("appData"), "pro-sales"));
 
 const DB_NAME = "cash_you";
 const state = { pg: null, server: null, url: "", stopping: false, failed: false };
@@ -15,7 +17,7 @@ function fail(error) {
   state.failed = true;
   state.stopping = true;
   const message = error instanceof Error ? error.message : String(error);
-  dialog.showErrorBox("pro-sales", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
+  dialog.showErrorBox("CASH ME", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
   app.quit();
 }
 
@@ -60,20 +62,32 @@ async function start() {
   createWindow(state.url);
 }
 
+ipcMain.handle("cash-me:toggle-fullscreen", event => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return false;
+  win.setFullScreen(!win.isFullScreen());
+  return win.isFullScreen();
+});
+
 function createWindow(url) {
   const win = new BrowserWindow({
     width: 1366,
     height: 820,
     minWidth: 1024,
     minHeight: 640,
-    title: "pro-sales",
+    title: "CASH ME",
+    fullscreen: true,
     icon: path.join(__dirname, "assets", "icon.png"),
     backgroundColor: "#f5f7f6",
     autoHideMenuBar: true,
     show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   win.once("ready-to-show", () => win.show());
+  // ملء الشاشة: إشعار الواجهة بالتغيير، وخروج بمفتاح Esc
+  win.on("enter-full-screen", () => win.webContents.send("cash-me:fullscreen", true));
+  win.on("leave-full-screen", () => win.webContents.send("cash-me:fullscreen", false));
+  win.webContents.on("before-input-event", (event, input) => { if (input.type === "keyDown" && input.key === "Escape" && win.isFullScreen()) win.setFullScreen(false); });
   // روابط التطبيق تبقى داخل النافذة (مثل شاشة العميل /display)، وأي رابط خارجي يفتح في المتصفح
   win.webContents.setWindowOpenHandler(({ url: target }) => {
     if (target.startsWith(url)) return { action: "allow" };

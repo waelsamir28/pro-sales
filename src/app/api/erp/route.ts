@@ -21,13 +21,14 @@ import { encryptBackup } from "@/lib/backup-crypto";
 import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
 import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
 import { runBackupDrill } from "@/lib/backup-drill";
+import { fontIds } from "@/lib/appearance";
 
 export const dynamic = "force-dynamic";
 class InputError extends Error { constructor(message: string, public status = 400) { super(message); } }
 function text(value: unknown, label: string, required = true) { const result = typeof value === "string" ? value.trim().slice(0, 500) : ""; if (required && !result) throw new InputError(`يرجى إدخال ${label}`); return result; }
 function num(value: unknown, label = "قيمة صحيحة", min = 0) { const result = Number(value); if (!Number.isFinite(result) || result < min || result > 1e11) throw new InputError(`يرجى إدخال ${label} (الحد الأدنى ${min})`); return round(result); }
 function id(value: unknown) { const result = num(value, "معرّف صحيح", 1); if (!Number.isInteger(result)) throw new InputError("المعرّف غير صحيح"); return result; }
-function fail(error: unknown) { console.error("CASH YOU API:", error instanceof Error ? error.message : error); return NextResponse.json({ error: error instanceof InputError ? error.message : "تعذّر إتمام العملية. تحقق من البيانات أو اتصال قاعدة البيانات." }, { status: error instanceof InputError ? error.status : 500 }); }
+function fail(error: unknown) { console.error("CASH ME API:", error instanceof Error ? error.message : error); return NextResponse.json({ error: error instanceof InputError ? error.message : "تعذّر إتمام العملية. تحقق من البيانات أو اتصال قاعدة البيانات." }, { status: error instanceof InputError ? error.status : 500 }); }
 function clientIp(request: NextRequest) { return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"; }
 
 async function bootstrap(user: typeof s.users.$inferSelect) {
@@ -638,6 +639,9 @@ export async function POST(request: NextRequest) {
       if (typeof value.storeName !== "string" || !value.storeName.trim()) throw new InputError("أدخل اسم المتجر");
       value.fontScale = Math.min(1.2, Math.max(.85, Number(value.fontScale) || 1)); value.menuOpacity = Math.min(100, Math.max(60, Number(value.menuOpacity) || 100));
       value.boxHeight = Math.min(120, Math.max(65, Number(value.boxHeight) || 82)); value.boxWidth = Math.min(130, Math.max(70, Number(value.boxWidth) || 100));
+      value.fontFamily = fontIds.includes(value.fontFamily) ? value.fontFamily : "cairo"; value.fontWeight = Math.min(900, Math.max(200, Math.round((Number(value.fontWeight) || 400) / 100) * 100));
+      value.textSpacing = Math.min(5, Math.max(0, Math.round(Number(value.textSpacing) || 0))); value.cardBackground = ["dark", "light"].includes(value.cardBackground) ? value.cardBackground : "dark";
+      value.cardSize = Math.min(130, Math.max(80, Number(value.cardSize) || 100)); value.bannerSize = Math.min(140, Math.max(70, Number(value.bannerSize) || 100));
       value.license = config?.data.license || ""; value.licensePlan = config?.data.licensePlan || "";
       if (String(value.logo).length > 1800000) throw new InputError("الشعار أكبر من الحد المسموح");
       if (value.printAgentUrl && !/^https?:\/\/[^\s]+$/.test(String(value.printAgentUrl))) throw new InputError("رابط وكيل الطباعة غير صحيح");

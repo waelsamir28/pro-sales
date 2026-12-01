@@ -4,5 +4,5 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.CASHYOU_AUTO_MIGRATE !== "1") return;
   const { runMigrations } = await import("@/lib/migrate");
   await runMigrations();
-  console.log("CASH YOU: قاعدة البيانات جاهزة");
+  console.log("CASH ME: قاعدة البيانات جاهزة");
 }

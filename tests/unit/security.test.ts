@@ -80,7 +80,7 @@ describe("notifications", () => {
   });
 
   it("يبني نص رسالة القسط بالبيانات", () => {
-    const message = buildMessage("installmentReminder", { amount: 500, dueDate: "2026-12-10", number: 42, storeName: "CASH YOU" });
+    const message = buildMessage("installmentReminder", { amount: 500, dueDate: "2026-12-10", number: 42, storeName: "CASH ME" });
     expect(message).toContain("500");
     expect(message).toContain("2026-12-10");
   });

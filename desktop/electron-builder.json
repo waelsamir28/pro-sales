@@ -1,6 +1,6 @@
 {
   "appId": "com.cashyou.pos",
-  "productName": "pro-sales",
+  "productName": "CASH ME",
   "electronVersion": "45.5.0",
   "asar": false,
   "npmRebuild": false,
@@ -43,16 +43,16 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "pro-sales",
+    "shortcutName": "CASH ME",
     "perMachine": false,
     "allowElevation": false,
     "installerIcon": "desktop/assets/icon.ico",
     "uninstallerIcon": "desktop/assets/icon.ico"
   },
   "portable": {
-    "artifactName": "pro-sales-portable-${arch}.exe"
+    "artifactName": "CASH-ME-portable-${arch}.exe"
   },
-  "artifactName": "pro-sales-setup-${arch}.${ext}",
+  "artifactName": "CASH-ME-setup-${arch}.${ext}",
   "compression": "maximum",
   "electronLanguages": [
     "ar",

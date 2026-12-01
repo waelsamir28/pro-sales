@@ -11,5 +11,5 @@ export interface AppContextType {
   refresh: () => Promise<void>; pending: boolean;
 }
 export const AppContext = createContext<AppContextType | null>(null);
-export function useApp() { const context = useContext(AppContext); if (!context) throw new Error("CASH YOU context missing"); return context; }
+export function useApp() { const context = useContext(AppContext); if (!context) throw new Error("CASH ME context missing"); return context; }
 export async function apiRequest<T = unknown>(action: string, payload: Record<string, unknown> = {}) { const response = await fetch("/api/erp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, action }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || "تعذّر الاتصال بالخادم"); return result as { ok: boolean; result: T }; }

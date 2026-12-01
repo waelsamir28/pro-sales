@@ -137,15 +137,15 @@ function prepare() {
 
   // 2) تطبيق Electron
   fs.mkdirSync(appDir, { recursive: true });
-  for (const file of ["main.cjs", "runtime.cjs"]) fs.copyFileSync(path.join(root, "desktop", file), path.join(appDir, file));
+  for (const file of ["main.cjs", "runtime.cjs", "preload.cjs"]) fs.copyFileSync(path.join(root, "desktop", file), path.join(appDir, file));
   fs.mkdirSync(path.join(appDir, "assets"), { recursive: true });
   fs.copyFileSync(path.join(root, "desktop", "assets", "icon.png"), path.join(appDir, "assets", "icon.png"));
   const rootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   fs.writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: "cash-you-desktop",
-    productName: "pro-sales",
+    productName: "CASH ME",
     version: rootPkg.version ?? "1.0.0",
-    description: "pro-sales - نقطة بيع وإدارة مخزون",
+    description: "CASH ME - نقطة بيع وإدارة مخزون",
     main: "main.cjs",
     private: true,
     // التبعيات الوحيدة التي يحتاجها تطبيق سطح المكتب. electron-builder يجمع التبعيات من هذا الملف؛
