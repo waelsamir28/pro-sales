@@ -15,7 +15,7 @@ function fail(error) {
   state.failed = true;
   state.stopping = true;
   const message = error instanceof Error ? error.message : String(error);
-  dialog.showErrorBox("CASH YOU | كاش يو", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
+  dialog.showErrorBox("pro-sales", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
   app.quit();
 }
 
@@ -66,7 +66,8 @@ function createWindow(url) {
     height: 820,
     minWidth: 1024,
     minHeight: 640,
-    title: "CASH YOU | كاش يو",
+    title: "pro-sales",
+    icon: path.join(__dirname, "assets", "icon.png"),
     backgroundColor: "#f5f7f6",
     autoHideMenuBar: true,
     show: false,

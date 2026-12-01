@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const runtime = require("./runtime.cjs");
+// نختبر النسخة المحزومة نفسها (desktop-build/app) لأنها تحتوي على الملفات المحذوفة؛ لا نسخة التطوير.
+const runtime = require(path.join(import.meta.dirname, "..", "desktop-build", "app", "runtime.cjs"));
 const { Client } = require("pg");
 
 const root = path.resolve(import.meta.dirname, "..");

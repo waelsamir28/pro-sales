@@ -1,6 +1,6 @@
 {
   "appId": "com.cashyou.pos",
-  "productName": "CASH YOU",
+  "productName": "pro-sales",
   "electronVersion": "45.5.0",
   "asar": false,
   "npmRebuild": false,
@@ -35,19 +35,27 @@
         ]
       }
     ],
-    "signAndEditExecutable": false
+    "signAndEditExecutable": false,
+    "icon": "desktop/assets/icon.ico"
   },
   "nsis": {
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "CASH YOU",
+    "shortcutName": "pro-sales",
     "perMachine": false,
-    "allowElevation": false
+    "allowElevation": false,
+    "installerIcon": "desktop/assets/icon.ico",
+    "uninstallerIcon": "desktop/assets/icon.ico"
   },
   "portable": {
-    "artifactName": "CASH-YOU-portable-${arch}.exe"
+    "artifactName": "pro-sales-portable-${arch}.exe"
   },
-  "artifactName": "CASH-YOU-setup-${arch}.${ext}"
+  "artifactName": "pro-sales-setup-${arch}.${ext}",
+  "compression": "maximum",
+  "electronLanguages": [
+    "ar",
+    "en-US"
+  ]
 }

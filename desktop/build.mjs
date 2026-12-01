@@ -74,6 +74,44 @@ function assertNoSymlinks(dir) {
   }
 }
 
+// ملفات PostgreSQL التي يحتاجها الخادم فعلاً على Windows (محسوبة من جدول الاستيراد في postgres.exe و initdb.exe).
+// أي ملف آخر في bin (pg_ctl، مكتبات wx، libecpg، أدوات العميل) لا يُستخدم، وحذفه يقلّص التثبيت بشكل كبير.
+const PG_WIN_BIN_KEEP = new Set([
+  "postgres.exe", "initdb.exe",
+  "icudt67.dll", "icuin67.dll", "icuuc67.dll", "libcrypto-3-x64.dll", "libiconv-2.dll", "libintl-9.dll",
+  "liblz4.dll", "libpq.dll", "libssl-3-x64.dll", "libxml2.dll", "libzstd.dll", "zlib1.dll",
+]);
+
+// يحذف ما لا يستخدمه التطبيق من حزمة PostgreSQL المضمّنة: رسائل الترجمة، ومعظم الإضافات، والتوثيق.
+function prunePostgres(pgPackageDir, platform) {
+  const native = path.join(pgPackageDir, "native");
+  const rm = target => fs.rmSync(target, { recursive: true, force: true });
+  rm(path.join(native, "share", "locale"));
+  rm(path.join(native, "share", "doc"));
+  const extensions = path.join(native, "share", "extension");
+  if (fs.existsSync(extensions)) {
+    for (const file of fs.readdirSync(extensions)) {
+      if (!file.startsWith("plpgsql")) rm(path.join(extensions, file));
+    }
+  }
+  const bin = path.join(native, "bin");
+  if (platform === "win32" && fs.existsSync(bin)) {
+    for (const file of fs.readdirSync(bin)) {
+      if (!PG_WIN_BIN_KEEP.has(file)) rm(path.join(bin, file));
+    }
+  }
+}
+
+// حزمة sharp تحمل ثنائيات كل المنصات. نُبقي على منصة البناء فقط (و colour وهي حزمة صغيرة مطلوبة).
+function pruneSharp(serverNodeModules, platformTag) {
+  const img = path.join(serverNodeModules, "@img");
+  if (!fs.existsSync(img)) return;
+  for (const entry of fs.readdirSync(img)) {
+    if (entry === "colour" || entry.includes(platformTag)) continue;
+    fs.rmSync(path.join(img, entry), { recursive: true, force: true });
+  }
+}
+
 function prepare() {
   fs.rmSync(outDir, { recursive: true, force: true });
   const standalone = path.join(root, ".next", "standalone");
@@ -87,17 +125,20 @@ function prepare() {
   if (fs.existsSync(path.join(root, "public"))) fs.cpSync(path.join(root, "public"), path.join(serverDir, "public"), { recursive: true });
   fs.cpSync(path.join(root, "drizzle"), path.join(serverDir, "drizzle"), { recursive: true });
 
+  pruneSharp(path.join(serverDir, "node_modules"), process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`);
   assertNoSymlinks(serverDir);
 
   // 2) تطبيق Electron
   fs.mkdirSync(appDir, { recursive: true });
   for (const file of ["main.cjs", "runtime.cjs"]) fs.copyFileSync(path.join(root, "desktop", file), path.join(appDir, file));
+  fs.mkdirSync(path.join(appDir, "assets"), { recursive: true });
+  fs.copyFileSync(path.join(root, "desktop", "assets", "icon.png"), path.join(appDir, "assets", "icon.png"));
   const rootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   fs.writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: "cash-you-desktop",
-    productName: "CASH YOU",
+    productName: "pro-sales",
     version: rootPkg.version ?? "1.0.0",
-    description: "CASH YOU | كاش يو - نقطة بيع وإدارة مخزون",
+    description: "pro-sales - نقطة بيع وإدارة مخزون",
     main: "main.cjs",
     private: true,
   }, null, 2));
@@ -109,6 +150,7 @@ function prepare() {
   if (!embedded || !binaries) throw new Error(`حزمة PostgreSQL للمنصة ${platformPackage} غير مثبتة`);
   bundlePackage(embedded);
   bundlePackage(binaries, { skipPaths: [path.join("native", "include"), path.join("native", "share", "doc")] });
+  prunePostgres(path.join(appDir, path.relative(root, binaries)), process.platform);
   assertNoSymlinks(appDir);
   console.log(`\nتم التجهيز في ${outDir}`);
 }
