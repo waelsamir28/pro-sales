@@ -36,7 +36,7 @@ function ReceiptPreview({ settings }: { settings: Settings }) {
   return <section className="panel settings-card receipt-preview-card"><div className="settings-card-heading"><span><Printer size={21}/></span><div><h2>معاينة حية لقوالب الطباعة</h2><p>تتحدث مع كل تعديل في اسم المتجر والشعار والبيانات قبل الحفظ</p></div></div>
     <div className="receipt-preview-grid">{PREVIEW_TEMPLATES.map(template => <figure key={template.key} className="receipt-preview-item">
       <div className="receipt-preview-frame"><div className={`receipt-paper printable template-${template.key}`}>
-        <div className="receipt-store">{settings.logo ? <img src={settings.logo} alt="" className="receipt-logo"/> : null}<h3>{settings.storeName}</h3><p>{settings.address}<br/>هاتف: <span dir="ltr">{settings.phone}</span>{settings.taxNumber ? <><br/>الرقم الضريبي: {settings.taxNumber}</> : null}</p></div>
+        <div className="receipt-store">{settings.logo ? <img src={settings.logo} alt="" className="receipt-logo"/> : <img src="/brand/pro-sales-logo.png" alt="" className="receipt-logo"/>}<h3>{settings.storeName}</h3><p>{settings.address}<br/>هاتف: <span dir="ltr">{settings.phone}</span>{settings.taxNumber ? <><br/>الرقم الضريبي: {settings.taxNumber}</> : null}</p></div>
         <table className="receipt-items"><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{items.map(item => <tr key={item.name}><td>{item.name}</td><td>{item.quantity}</td><td>{item.price.toFixed(2)}</td><td>{(item.quantity * item.price).toFixed(2)}</td></tr>)}</tbody></table>
         <div className="receipt-preview-total"><span>الإجمالي</span><strong>{total.toFixed(2)}</strong></div>
         <div className="receipt-thanks">شكراً لثقتكم بنا</div>

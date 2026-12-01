@@ -26,3 +26,4 @@
 .activation-welcome-close:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
 @keyframes activation-welcome-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .activation-welcome { animation: none; } }
+.module-grid[data-card-style=solid] .module-card:not(.module-featured){background-image:linear-gradient(160deg,color-mix(in srgb,var(--module-color) 24%,transparent),color-mix(in srgb,var(--module-color) 8%,transparent))}

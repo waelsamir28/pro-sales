@@ -28,9 +28,9 @@ ManifestDPIAware true
 !define APPID "com.cashyou.pos"
 !define PUBLISHER "م / وائل الجمال"
 !define FOOTER "${APPNAME} ${APPVERSION}   |   تنفيذ م / وائل الجمال   |   01222355769"
-!define CW 760          ; عرض عميل النافذة بالبكسل
-!define CH 520          ; ارتفاع عميل النافذة بالبكسل
-!define PH 460          ; ارتفاع منطقة المحتوى (فوق شريط الأزرار السفلي)
+!define CW 680          ; عرض عميل النافذة بالبكسل
+!define CH 560          ; ارتفاع عميل النافذة بالبكسل
+!define PH 500          ; ارتفاع منطقة المحتوى (فوق شريط الأزرار السفلي)
 !define RADIUS 28       ; نصف قطر الزوايا (SetWindowRgn)
 !define WS_CHILD_VISIBLE 1342177280   ; WS_CHILD | WS_VISIBLE
 !define PBS_SMOOTH_STYLE 1342177281   ; WS_CHILD | WS_VISIBLE | PBS_SMOOTH
@@ -192,12 +192,12 @@ Function PageSplash1
   ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Ctl
   ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-1.bmp" $R9
-  !insertmacro DU 250 412 260 22
+  !insertmacro DU 210 412 260 22
   ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "جارٍ تجهيز المثبّت..."
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   SetCtlColors $Ctl FFFFFF transparent
-  !insertmacro DU 300 432 160 30
+  !insertmacro DU 260 432 160 30
   ${NSD_CreateButton} $R0 $R1 $R2 $R3 "متابعة"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
@@ -224,17 +224,17 @@ Function PageFinish
   !insertmacro LOG "page finish"
   !insertmacro HideFrameButtons
   Call NewPage
-  !insertmacro DU 40 70 680 36
+  !insertmacro DU 40 70 600 36
   ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "اكتمل التثبيت بنجاح"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontTitle 1
   SetCtlColors $Ctl FFFFFF transparent
-  !insertmacro DU 40 120 680 60
+  !insertmacro DU 40 120 600 60
   ${NSD_CreateLabel} $R0 $R1 $R2 $R3 "تعرّف على ${APPNAME} في الشرائح التالية، ثم ابدأ العمل مباشرة."
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   SetCtlColors $Ctl C9D6E4 transparent
-  !insertmacro DU 600 380 120 36
+  !insertmacro DU 520 380 120 36
   ${NSD_CreateButton} $R0 $R1 $R2 $R3 "التالي"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
@@ -253,7 +253,7 @@ Function PageSlides
   !insertmacro HideFrameButtons
   StrCpy $SlideIndex 0
   Call NewPage
-  !insertmacro DU 40 70 340 240
+  !insertmacro DU 30 60 340 240
   ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img1
   ${NSD_SetImage} $Img1 "$PLUGINSDIR\slide-1.bmp" $R9
@@ -266,22 +266,22 @@ Function PageSlides
   ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Img4
   ${NSD_SetImage} $Img4 "$PLUGINSDIR\slide-4.bmp" $R9
-  !insertmacro DU 410 90 310 30
+  !insertmacro DU 390 80 270 30
   ${NSD_CreateLabel} $R0 $R1 $R2 $R3 ""
   Pop $SlideTitle
   SendMessage $SlideTitle ${WM_SETFONT} $FontTitle 1
   SetCtlColors $SlideTitle FFFFFF transparent
-  !insertmacro DU 410 130 310 130
+  !insertmacro DU 390 120 270 130
   ${NSD_CreateLabel} $R0 $R1 $R2 $R3 ""
   Pop $SlideDesc
   SendMessage $SlideDesc ${WM_SETFONT} $FontText 1
   SetCtlColors $SlideDesc C9D6E4 transparent
-  !insertmacro DU 40 340 160 40
+  !insertmacro DU 30 380 160 40
   ${NSD_CreateButton} $R0 $R1 $R2 $R3 "تخطّى الكل"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
   ${NSD_OnClick} $Ctl OnSlideSkip
-  !insertmacro DU 570 340 150 40
+  !insertmacro DU 500 380 150 40
   ${NSD_CreateButton} $R0 $R1 $R2 $R3 "التالي"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
@@ -339,11 +339,11 @@ Function PageSplash2
   ${NSD_CreateBitmap} $R0 $R1 $R2 $R3 ""
   Pop $Ctl
   ${NSD_SetImage} $Ctl "$PLUGINSDIR\splash-2.bmp" $R9
-  !insertmacro DU 180 412 400 8
+  !insertmacro DU 140 412 400 8
   nsDialogs::CreateControl "msctls_progress32" ${PBS_SMOOTH_STYLE} 0 $R0 $R1 $R2 $R3
   Pop $SplashBar
   SendMessage $SplashBar ${WM_USER_PBSETRANGE} 0 100
-  !insertmacro DU 300 432 160 30
+  !insertmacro DU 260 432 160 30
   ${NSD_CreateButton} $R0 $R1 $R2 $R3 "فتح البرنامج"
   Pop $Ctl
   SendMessage $Ctl ${WM_SETFONT} $FontText 1
