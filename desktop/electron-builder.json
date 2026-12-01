@@ -13,10 +13,10 @@
   ],
   "extraResources": [
     {
-      "from": "desktop-build/server",
-      "to": "server",
+      "from": "desktop-build",
+      "to": ".",
       "filter": [
-        "**/*"
+        "server/**/*"
       ]
     }
   ],
