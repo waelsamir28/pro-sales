@@ -40,6 +40,9 @@ jobs:
           Remove-LocalUser -Name cyselftest -ErrorAction SilentlyContinue
           New-LocalUser -Name cyselftest -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
           icacls $dir /grant "cyselftest:(OI)(CI)F" | Out-Null
+          # الملفات المؤقتة (ملف كلمة سر PostgreSQL) تُكتب في TEMP؛ نوجّهه لمجلد يملكه الحساب الجديد
+          $env:TEMP = $dir
+          $env:TMP = $dir
           $node = (Get-Command node).Source
           $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
           $cred = New-Object System.Management.Automation.PSCredential("cyselftest", $pw)
