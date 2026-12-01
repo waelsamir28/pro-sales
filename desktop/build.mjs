@@ -66,6 +66,15 @@ function materializeAliasLinks(aliasDir) {
   }
 }
 
+// ملفات الخرائط (.map) للتشخيص فقط، ولا يحتاجها التطبيق عند التشغيل.
+function removeSourceMaps(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) removeSourceMaps(full);
+    else if (entry.name.endsWith(".map")) fs.rmSync(full);
+  }
+}
+
 function assertNoSymlinks(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -123,6 +132,7 @@ function prepare() {
   fs.cpSync(path.join(root, "drizzle"), path.join(serverDir, "drizzle"), { recursive: true });
 
   removeSharp(path.join(serverDir, "node_modules"));
+  removeSourceMaps(serverDir);
   assertNoSymlinks(serverDir);
 
   // 2) تطبيق Electron
@@ -138,6 +148,9 @@ function prepare() {
     description: "pro-sales - نقطة بيع وإدارة مخزون",
     main: "main.cjs",
     private: true,
+    // التبعيات الوحيدة التي يحتاجها تطبيق سطح المكتب. electron-builder يجمع التبعيات من هذا الملف؛
+    // بدونه يعود إلى package.json الجذر ويضم كل تبعيات الويب (next وplaywright وexceljs...) إلى الحزمة.
+    dependencies: { "embedded-postgres": rootPkg.dependencies["embedded-postgres"] },
   }, null, 2));
 
   // 3) PostgreSQL المضمّن لهذه المنصة فقط (لا نضم ثنائيات المنصات الأخرى)
@@ -148,6 +161,7 @@ function prepare() {
   bundlePackage(embedded);
   bundlePackage(binaries, { skipPaths: [path.join("native", "include"), path.join("native", "share", "doc")] });
   prunePostgres(path.join(appDir, path.relative(root, binaries)), process.platform);
+  removeSourceMaps(appDir);
   assertNoSymlinks(appDir);
   console.log(`\nتم التجهيز في ${outDir}`);
 }
