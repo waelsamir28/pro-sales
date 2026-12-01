@@ -70,7 +70,8 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP "electron-builder.log"
-          npx electron-builder --config desktop/electron-builder.json --win *> $log
+          # --publish never: الوسم يُفعّل النشر التلقائي في electron-builder، والمطلوب هنا ملفات artifact فقط
+          npx electron-builder --config desktop/electron-builder.json --win --publish never *> $log
           $code = $LASTEXITCODE
           Get-Content $log -Tail 200 -ErrorAction SilentlyContinue
           if ($code -ne 0) {
