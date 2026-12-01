@@ -11,3 +11,8 @@
 .magic-card-button{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#0f766e;cursor:pointer}
 [data-theme=dark] .show-all-cards{background:#1b2b37;border-color:#2c4253;color:#e2e8f0}
 [data-theme=dark] .magic-card-button{background:#1b2b37;border-color:#2c4253;color:#5eead4}
+
+/* شعار العلامة في الهيدر وشاشات الدخول (بدون خلفية مربعة) */
+.brand-logo-wrap{display:flex;align-items:center;gap:8px}
+.brand-logo-img{display:block;width:auto;height:55px;object-fit:contain;background:none;box-shadow:none}
+.brand.compact .brand-logo-img{height:31px}
