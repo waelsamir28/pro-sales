@@ -32,6 +32,7 @@ jobs:
 
       # PostgreSQL يرفض العمل بصلاحيات المسؤول. الفحص يعمل بحساب محلي بصلاحيات مستخدم عادي (desktop/ci/standard-user-selftest.ps1)
       - name: Self-test as a standard (non-admin) Windows user
+        timeout-minutes: 25
         shell: pwsh
         run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-selftest" -Repo "$env:GITHUB_WORKSPACE"'
 
@@ -53,6 +54,7 @@ jobs:
 
       # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
       - name: Self-test packaged app as a standard user
+        timeout-minutes: 25
         shell: pwsh
         run: '& "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-packaged" -Repo "$env:GITHUB_WORKSPACE" -Packaged "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources" -Exe "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\pro-sales.exe" -WritablePaths "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources\app\node_modules\@embedded-postgres"'
 
