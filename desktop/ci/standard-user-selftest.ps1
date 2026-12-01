@@ -32,7 +32,7 @@ try {
   # حد زمني: إن لم تنتهِ العملية نقتلها ونعرض السجلات بدل أن تعلق الخطوة
   $finished = $p.WaitForExit(900000)
   if (-not $finished) {
-    Get-Process -Name "pro-sales","CASH-ME","electron","postgres","node" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output ("hung process: " + $_.ProcessName + " " + $_.Id) }
+    Get-Process -Name "pro-sales","PRO SALES","PRO-SALES","electron","postgres","node" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output ("hung process: " + $_.ProcessName + " " + $_.Id) }
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   }
   $out = Get-Content "$Dir\stdout.txt" -Raw -ErrorAction SilentlyContinue

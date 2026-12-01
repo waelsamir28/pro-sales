@@ -28,7 +28,7 @@ class InputError extends Error { constructor(message: string, public status = 40
 function text(value: unknown, label: string, required = true) { const result = typeof value === "string" ? value.trim().slice(0, 500) : ""; if (required && !result) throw new InputError(`يرجى إدخال ${label}`); return result; }
 function num(value: unknown, label = "قيمة صحيحة", min = 0) { const result = Number(value); if (!Number.isFinite(result) || result < min || result > 1e11) throw new InputError(`يرجى إدخال ${label} (الحد الأدنى ${min})`); return round(result); }
 function id(value: unknown) { const result = num(value, "معرّف صحيح", 1); if (!Number.isInteger(result)) throw new InputError("المعرّف غير صحيح"); return result; }
-function fail(error: unknown) { console.error("CASH ME API:", error instanceof Error ? error.message : error); return NextResponse.json({ error: error instanceof InputError ? error.message : "تعذّر إتمام العملية. تحقق من البيانات أو اتصال قاعدة البيانات." }, { status: error instanceof InputError ? error.status : 500 }); }
+function fail(error: unknown) { console.error("PRO SALES API:", error instanceof Error ? error.message : error); return NextResponse.json({ error: error instanceof InputError ? error.message : "تعذّر إتمام العملية. تحقق من البيانات أو اتصال قاعدة البيانات." }, { status: error instanceof InputError ? error.status : 500 }); }
 function clientIp(request: NextRequest) { return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"; }
 
 async function bootstrap(user: typeof s.users.$inferSelect) {

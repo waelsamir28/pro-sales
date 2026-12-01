@@ -4,7 +4,7 @@ const { app, BrowserWindow, dialog, shell, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const runtime = require("./runtime.cjs");
-// اسم المنتج صار CASH ME، لكن بيانات العملاء الحالية في مجلد "pro-sales": نُبقي المسار كما هو حتى لا تختفي البيانات بعد التحديث
+// اسم المنتج صار PRO SALES، لكن بيانات العملاء الحالية في مجلد "pro-sales": نُبقي المسار كما هو حتى لا تختفي البيانات بعد التحديث
 app.setPath("userData", path.join(app.getPath("appData"), "pro-sales"));
 
 const DB_NAME = "cash_you";
@@ -17,7 +17,7 @@ function fail(error) {
   state.failed = true;
   state.stopping = true;
   const message = error instanceof Error ? error.message : String(error);
-  dialog.showErrorBox("CASH ME", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
+  dialog.showErrorBox("PRO SALES", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
   app.quit();
 }
 
@@ -62,7 +62,7 @@ async function start() {
   createWindow(state.url);
 }
 
-ipcMain.handle("cash-me:toggle-fullscreen", event => {
+ipcMain.handle("pro-sales:toggle-fullscreen", event => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return false;
   win.setFullScreen(!win.isFullScreen());
@@ -75,7 +75,7 @@ function createWindow(url) {
     height: 820,
     minWidth: 1024,
     minHeight: 640,
-    title: "CASH ME",
+    title: "PRO SALES",
     fullscreen: true,
     icon: path.join(__dirname, "assets", "icon.png"),
     backgroundColor: "#f5f7f6",
@@ -85,8 +85,8 @@ function createWindow(url) {
   });
   win.once("ready-to-show", () => win.show());
   // ملء الشاشة: إشعار الواجهة بالتغيير، وخروج بمفتاح Esc
-  win.on("enter-full-screen", () => win.webContents.send("cash-me:fullscreen", true));
-  win.on("leave-full-screen", () => win.webContents.send("cash-me:fullscreen", false));
+  win.on("enter-full-screen", () => win.webContents.send("pro-sales:fullscreen", true));
+  win.on("leave-full-screen", () => win.webContents.send("pro-sales:fullscreen", false));
   win.webContents.on("before-input-event", (event, input) => { if (input.type === "keyDown" && input.key === "Escape" && win.isFullScreen()) win.setFullScreen(false); });
   // روابط التطبيق تبقى داخل النافذة (مثل شاشة العميل /display)، وأي رابط خارجي يفتح في المتصفح
   win.webContents.setWindowOpenHandler(({ url: target }) => {

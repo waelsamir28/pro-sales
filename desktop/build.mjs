@@ -143,9 +143,9 @@ function prepare() {
   const rootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   fs.writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
     name: "cash-you-desktop",
-    productName: "CASH ME",
+    productName: "PRO SALES",
     version: rootPkg.version ?? "1.0.0",
-    description: "CASH ME - نقطة بيع وإدارة مخزون",
+    description: "PRO SALES - نقطة بيع وإدارة مخزون",
     main: "main.cjs",
     private: true,
     // التبعيات الوحيدة التي يحتاجها تطبيق سطح المكتب. electron-builder يجمع التبعيات من هذا الملف؛

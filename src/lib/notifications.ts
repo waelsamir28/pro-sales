@@ -11,12 +11,12 @@ export function normalizePhone(phone: string): string {
 
 export function buildMessage(kind: NotificationKind, data: Record<string, string | number>): string {
   switch (kind) {
-    case "invoice": return `مرحبًا ${data.partyName || ""}، تم إصدار فاتورة رقم ${data.number || ""} بقيمة ${data.total || ""} جنيه. المدفوع ${data.paid || ""} جنيه والمتبقي ${data.remaining || ""} جنيه. شكرًا لثقتكم بنا — ${data.storeName || "CASH ME"}`;
-    case "installmentReminder": return `تذكير: قسط بقيمة ${data.amount || ""} جنيه مستحق بتاريخ ${data.dueDate || ""} (فاتورة رقم ${data.number || ""}). برجاء السداد في الموعد. — ${data.storeName || "CASH ME"}`;
-    case "receipt": return `تم استلام مبلغ ${data.amount || ""} جنيه — ${data.label || "إيصال سداد"}. الرصيد المتبقي ${data.balance || ""} جنيه. شكرًا لكم — ${data.storeName || "CASH ME"}`;
+    case "invoice": return `مرحبًا ${data.partyName || ""}، تم إصدار فاتورة رقم ${data.number || ""} بقيمة ${data.total || ""} جنيه. المدفوع ${data.paid || ""} جنيه والمتبقي ${data.remaining || ""} جنيه. شكرًا لثقتكم بنا — ${data.storeName || "PRO SALES"}`;
+    case "installmentReminder": return `تذكير: قسط بقيمة ${data.amount || ""} جنيه مستحق بتاريخ ${data.dueDate || ""} (فاتورة رقم ${data.number || ""}). برجاء السداد في الموعد. — ${data.storeName || "PRO SALES"}`;
+    case "receipt": return `تم استلام مبلغ ${data.amount || ""} جنيه — ${data.label || "إيصال سداد"}. الرصيد المتبقي ${data.balance || ""} جنيه. شكرًا لكم — ${data.storeName || "PRO SALES"}`;
     case "lowStock": return `تنبيه مخزون: الصنف "${data.productName || ""}" وصل للحد الأدنى (المتبقي ${data.stock || ""}). برجاء إعادة التوريد.`;
     case "expiry": return `تنبيه صلاحية: التشغيلة ${data.batchNumber || ""} للصنف "${data.productName || ""}" تنتهي بتاريخ ${data.expiryDate || ""} (المتبقي ${data.quantity || ""}).`;
-    case "statement": return `كشف حساب ${data.partyName || ""}: الرصيد الحالي ${data.balance || ""} جنيه (مدين ${data.debit || ""} / دائن ${data.credit || ""}). — ${data.storeName || "CASH ME"}`;
+    case "statement": return `كشف حساب ${data.partyName || ""}: الرصيد الحالي ${data.balance || ""} جنيه (مدين ${data.debit || ""} / دائن ${data.credit || ""}). — ${data.storeName || "PRO SALES"}`;
     default: return String(data.message || "");
   }
 }

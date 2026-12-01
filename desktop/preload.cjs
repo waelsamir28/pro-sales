@@ -1,12 +1,12 @@
 "use strict";
-// جسر آمن بين صفحة CASH ME وNode/Electron: تبديل ملء الشاشة فقط، دون وصول مباشر إلى النظام.
+// جسر آمن بين صفحة PRO SALES وNode/Electron: تبديل ملء الشاشة فقط، دون وصول مباشر إلى النظام.
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("cashMeDesktop", {
-  toggleFullscreen: () => ipcRenderer.invoke("cash-me:toggle-fullscreen"),
+contextBridge.exposeInMainWorld("proSalesDesktop", {
+  toggleFullscreen: () => ipcRenderer.invoke("pro-sales:toggle-fullscreen"),
   onFullscreenChange: callback => {
     const listener = (_event, value) => callback(!!value);
-    ipcRenderer.on("cash-me:fullscreen", listener);
-    return () => ipcRenderer.removeListener("cash-me:fullscreen", listener);
+    ipcRenderer.on("pro-sales:fullscreen", listener);
+    return () => ipcRenderer.removeListener("pro-sales:fullscreen", listener);
   },
 });

@@ -6,5 +6,5 @@ import "./home-cards.css";
 import "./comfort.css";
 import "./features.css";
 import "./operations.css";
-export const metadata: Metadata = { title: "CASH ME | كاش يو — شريك نجاحك", description: "مساحة عمل عربية ذكية للمبيعات والمخزون والحسابات. كل أعمالك، في مكان واحد.", applicationName: "CASH ME", icons: { icon: "/icon.svg" } };
+export const metadata: Metadata = { title: "PRO SALES | كاش يو — شريك نجاحك", description: "مساحة عمل عربية ذكية للمبيعات والمخزون والحسابات. كل أعمالك، في مكان واحد.", applicationName: "PRO SALES", icons: { icon: "/icon.svg" } };
 export default function RootLayout({ children }: { children: ReactNode }) { return <html lang="ar" dir="rtl"><body>{children}</body></html>; }

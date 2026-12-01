@@ -5,7 +5,7 @@ import { formatMoney, type CartItem } from "@/lib/types";
 
 // اقتراح 50: شاشة العميل — الأصناف والإجمالي والباقي، ورسائل ترويجية تتبدل تلقائياً
 interface View { cart: CartItem[]; total: number; paid: number; remaining: number; storeName: string; logo?: string; promos?: string[] }
-const EMPTY: View = { cart: [], total: 0, paid: 0, remaining: 0, storeName: "CASH ME" };
+const EMPTY: View = { cart: [], total: 0, paid: 0, remaining: 0, storeName: "PRO SALES" };
 const DEFAULT_PROMO = "شكراً لثقتكم بنا، سعداء بخدمتكم دائماً";
 
 export default function CustomerDisplay() {

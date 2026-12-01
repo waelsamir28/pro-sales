@@ -2,7 +2,7 @@
 export {};
 declare global {
   interface Window {
-    cashMeDesktop?: {
+    proSalesDesktop?: {
       toggleFullscreen: () => Promise<boolean>;
       onFullscreenChange: (callback: (value: boolean) => void) => () => void;
     };

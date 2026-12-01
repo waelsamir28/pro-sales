@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   try {
     const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1));
     const settings = { ...defaultSettings, ...config?.data };
-    const storeName = String(settings.storeName || "CASH ME");
+    const storeName = String(settings.storeName || "PRO SALES");
     const today = new Date().toISOString().slice(0, 10);
     let queued = 0;
     const enqueue = async (recipient: string, message: string, relatedType: string, relatedId: number) => {
