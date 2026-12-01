@@ -74,7 +74,9 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content $log -Tail 200 -ErrorAction SilentlyContinue
           if ($code -ne 0) {
-            $tail = ((Get-Content $log -Tail 40 -ErrorAction SilentlyContinue) -join " | ") -replace "`r", ""
+            $lines = Get-Content $log -Tail 60 -ErrorAction SilentlyContinue
+            $short = $lines | ForEach-Object { $t = $_ -replace "`r", ""; if ($t.Length -gt 300) { $t.Substring(0, 300) + "..." } else { $t } }
+            $tail = $short -join " | "
             Write-Output "::error title=electron-builder failed::$tail"
             exit $code
           }
