@@ -1,8 +1,8 @@
 "use client";
 import { createContext, useContext } from "react";
-import type { AppData, Screen, ModalKind, Product, Party, User, Invoice, Installment } from "@/lib/types";
+import type { AppData, Screen, ModalKind, Product, Party, User, Invoice, Installment, Batch, PurchaseOrder, Quotation, Reservation } from "@/lib/types";
 export interface ReceiptData { label?: string; partyName?: string; amount?: number; id?: number; description?: string; createdAt?: string; invoice?: Invoice }
-export interface ModalPayload { product?: Product; party?: Party; user?: User; invoice?: Invoice; installment?: Installment; partyType?: string; mode?: string; receipt?: ReceiptData; title?: string; message?: string; onConfirm?: () => void | Promise<void>; save?: (resolution: string) => void | Promise<void>; total?: number; paid?: number; previousBalance?: number }
+export interface ModalPayload { product?: Product; party?: Party; user?: User; invoice?: Invoice; installment?: Installment; partyType?: string; mode?: string; receipt?: ReceiptData; title?: string; message?: string; onConfirm?: () => void | Promise<void>; save?: (resolution: string) => void | Promise<void>; total?: number; paid?: number; previousBalance?: number; batch?: Batch; purchaseOrder?: PurchaseOrder; quotation?: Quotation; reservation?: Reservation; onScan?: (code: string) => void }
 export interface AppContextType {
   data: AppData; screen: Screen; navigate: (screen: string) => void;
   openModal: (kind: ModalKind, payload?: ModalPayload) => void; closeModal: () => void;

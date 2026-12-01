@@ -36,13 +36,35 @@ The licensing screen displays plan information and a distributor contact link. I
 
 Backups contain business data and public user metadata, not password hashes or sessions. Restore preserves existing login accounts, login-enforcement state and licensing. Store backups securely; they contain personal and financial data.
 
+## Operations: backups, notifications, printing
+
+Additional environment variables (all optional, all server-side):
+
+- `CRON_SECRET`: required to protect `/api/cron/backup` and `/api/cron/reminders` (sent as `Authorization: Bearer <secret>`). Without it the cron endpoints accept any caller, so set it in production.
+- `BACKUP_ENCRYPTION_KEY`: enables AES-256-GCM encrypted backups (`/api/erp?view=backup&encrypted=1` and scheduled runs). Keep it outside the database.
+- `BACKUP_WEBHOOK_URL`: scheduled backups are POSTed to this URL (for example a pre-signed S3 upload endpoint or an automation webhook).
+- `WHATSAPP_CLOUD_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`: WhatsApp Cloud API credentials for invoice, receipt, installment and stock reminders.
+- `SMS_API_URL` and `SMS_API_KEY`: generic SMS gateway (the API key is sent as a Bearer token).
+
+Scheduled jobs are defined in `vercel.json` (daily backup at 02:00 and reminders at 08:00 UTC). On self-hosted servers, call the same endpoints from cron, or run `npm run backup` with `APP_URL` and `CRON_SECRET` set.
+
+Notifications are written to an outbox table first and sent by the reminders job, so a provider outage never blocks a sale. Without provider credentials, messages are marked `skipped` in the outbox and shown in the Orders → WhatsApp/SMS tab.
+
+Silent printing and the cash drawer use a small local print agent that you run on the cashier machine. Set its address in Settings → printing (for example `http://localhost:9100`). The agent must implement `POST /print` with `{ text }` and `POST /drawer`.
+
+## Schema changes
+
+The schema lives in `src/db/schema.ts`. Generate a migration with `npm run db:generate` (output in `drizzle/`), then apply it with `npm run db:push`. The first migration (`drizzle/0000_*.sql`) creates all 22 tables, including the purchasing, batch, quotation, reservation, notification and backup tables.
+
 ## Checks
 
 From the project root:
 
-1. `npx next typegen`
-2. `npm exec tsc -- --noEmit --pretty false`
+1. `npm run typecheck`
+2. `npm test`: unit tests for the financial logic (installments, FEFO batches, unit conversion, reports), password and PIN policy, backup encryption, pagination and notifications.
 3. `npm run build`
+
+CI (`.github/workflows/ci.yml`) runs these three steps on every push and pull request.
 
 The platform-managed build/start tool initializes the database and checks `/api/health`. Apply tables with `npx drizzle-kit push` after database bootstrap.
 

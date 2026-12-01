@@ -1,4 +1,4 @@
-import { ShoppingCart, ShoppingBag, Undo2, RotateCcw, Package, UsersRound, Truck, CalendarClock, Wallet, ChartNoAxesCombined, ShieldCheck, Settings2, Database, BadgeCheck } from "lucide-react";
+import { ShoppingCart, ShoppingBag, Undo2, RotateCcw, Package, UsersRound, Truck, CalendarClock, Wallet, ChartNoAxesCombined, ShieldCheck, Settings2, Database, BadgeCheck, ClipboardList } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 export interface AppModule { id: string; title: string; description: string; icon: LucideIcon; color: string; tint: string; shortcut?: string; group: string }
 export const modules: AppModule[] = [
