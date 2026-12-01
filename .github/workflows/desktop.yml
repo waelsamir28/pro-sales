@@ -46,8 +46,8 @@ jobs:
             Remove-LocalUser -Name $user -ErrorAction SilentlyContinue
             New-LocalUser -Name $user -Password $pw -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
             icacls $dir /grant "${user}:(OI)(CI)F" | Out-Null
-            # المكتبة تُغيّر صلاحية تنفيذ postgres.exe (chmod) قبل التشغيل، فنمنح الحساب تعديل حزمة PostgreSQL فقط
-            icacls "$env:GITHUB_WORKSPACE\node_modules\@embedded-postgres" /grant "${user}:(OI)(CI)M" /T | Out-Null
+            # المكتبة تُغيّر صلاحية تنفيذ postgres.exe (chmod) قبل التشغيل، فنمنح الحساب تعديل حزمة PostgreSQL المحزومة فقط
+            icacls "$env:GITHUB_WORKSPACE\desktop-build\app\node_modules\@embedded-postgres" /grant "${user}:(OI)(CI)M" /T | Out-Null
             $node = (Get-Command node).Source
             $script = Join-Path $env:GITHUB_WORKSPACE "desktop\selftest.mjs"
             $cred = New-Object System.Management.Automation.PSCredential($user, $pw)
