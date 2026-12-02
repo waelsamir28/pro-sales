@@ -288,6 +288,7 @@ async function runCi() {
     report.expected = listFiles(PAYLOAD).length;
     report.actual = listFiles(res.dir).length;
     report.exeBytes = fs.statSync(path.join(res.dir, APP_EXE)).size;
+    report.reduceMotion = await win.webContents.executeJavaScript("matchMedia('(prefers-reduced-motion: reduce)').matches");
     await goPage("splash2");
     await wait(900);
     await shot("06-done");

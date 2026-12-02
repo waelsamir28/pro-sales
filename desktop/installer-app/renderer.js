@@ -4,7 +4,6 @@
   const APP_NAME = "PRO SALES";
   const $ = sel => document.querySelector(sel);
   const $$ = sel => Array.from(document.querySelectorAll(sel));
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const STEPS = ["copy", "shortcuts", "register"];
   const PHASE_TEXT = {
     copy: "جارٍ نسخ ملفات البرنامج…",
@@ -48,7 +47,6 @@
   }
   function restartSlideTimer() {
     clearInterval(state.slideTimer);
-    if (reduceMotion) return;
     state.slideTimer = setInterval(() => {
       if (state.slide >= slides.length - 1) {
         clearInterval(state.slideTimer);
