@@ -1,6 +1,7 @@
 // منطق الميزات الإضافية على السيرفر: الفواتير المعلّقة، الحضور، المصروفات المتكررة،
 // التوصيل، العروض، غرامات التأخير، أمر الشراء التلقائي، كشوف الحساب، والتقارير الجديدة.
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { InputError } from "@/lib/input-error";
@@ -15,11 +16,18 @@ export const EXTRA_PERMISSIONS: Record<string, string> = {
   saveRecurringExpense: "treasury", deleteRecurringExpense: "treasury",
   savePromotion: "inventory", deletePromotion: "inventory",
   createAutoPurchaseOrder: "purchase", applyLateFee: "installments",
+  settleInstallmentEarly: "installments", takeCardTransaction: "sale", rotateTerminalKey: "treasury",
 };
-export const EXTRA_ACTIONS = ["saveHeldInvoice", "deleteHeldInvoice", "checkIn", "checkOut", "saveRecurringExpense", "deleteRecurringExpense", "setDelivery", "savePromotion", "deletePromotion", "applyLateFee", "createAutoPurchaseOrder"];
+export const EXTRA_ACTIONS = ["saveHeldInvoice", "deleteHeldInvoice", "checkIn", "checkOut", "saveRecurringExpense", "deleteRecurringExpense", "setDelivery", "savePromotion", "deletePromotion", "applyLateFee", "createAutoPurchaseOrder", "settleInstallmentEarly", "takeCardTransaction", "rotateTerminalKey"];
 // في وضع التدريب لا تُحفظ هذه العمليات فعلياً
-export const TRAINING_BLOCKED = ["saveInvoice", "saveExpense", "receipt", "collectInstallment", "applyLateFee", "createAutoPurchaseOrder", "receivePurchaseOrder", "stocktake", "shift", "saveProduct"];
+export const TRAINING_BLOCKED = ["saveInvoice", "saveExpense", "receipt", "collectInstallment", "applyLateFee", "createAutoPurchaseOrder", "receivePurchaseOrder", "stocktake", "shift", "saveProduct", "settleInstallmentEarly"];
 const DELIVERY_STATUSES = ["new", "preparing", "out", "delivered"];
+// عناوين التوصيل الإضافية للعميل: قائمة نصوص (تُدخل سطراً لكل عنوان من النموذج أو مصفوفة)
+export function parseAddresses(value: unknown): string[] {
+  const list = Array.isArray(value) ? value.map(String) : typeof value === "string" ? value.split(/\r?\n/) : [];
+  return list.map(item => item.trim().slice(0, 200)).filter(Boolean).slice(0, 10);
+}
+
 
 const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
 const dayKey = (d: Date) => dayFormat.format(d); // YYYY-MM-DD بتوقيت مصر
@@ -219,6 +227,49 @@ export async function runExtraAction(action: string, b: Record<string, unknown>,
     case "deletePromotion": {
       await db.delete(s.promotions).where(eq(s.promotions.id, intId(b.id)));
       return { ok: true };
+    }
+    case "settleInstallmentEarly": {
+      // سداد مبكر: خصم حسب نسبة الإعدادات × عدد الشهور قبل موعد القسط (شهر كامل على الأقل)
+      return db.transaction(async tx => {
+        const [part] = await tx.select().from(s.installments).where(eq(s.installments.id, intId(b.id))).for("update");
+        if (!part) throw new InputError("القسط غير موجود");
+        const remaining = round(part.amount - part.paid);
+        if (remaining <= 0) throw new InputError("القسط مدفوع بالكامل");
+        const [cfgRow] = await tx.select().from(s.settings).where(eq(s.settings.id, 1));
+        const cfg = { ...defaultSettings, ...((cfgRow?.data || {}) as Cfg) };
+        const pct = Number(cfg.earlyDiscountPercent) || 0;
+        if (!pct) throw new InputError("خصم التعجيل غير مفعّل من الإعدادات");
+        const monthsEarly = Math.floor(daysBetween(dayKey(new Date()), part.dueDate) / 30);
+        if (monthsEarly < 1) throw new InputError("خصم التعجيل يُمنح إذا كان السداد قبل موعد القسط بشهر كامل على الأقل");
+        const discount = round(Math.min(remaining, remaining * pct / 100 * monthsEarly));
+        const collect = round(remaining - discount);
+        await tx.update(s.installments).set({ paid: part.amount }).where(eq(s.installments.id, part.id));
+        await tx.update(s.invoices).set({ total: sql`${s.invoices.total} - ${discount}`, discount: sql`${s.invoices.discount} + ${discount}`, paid: sql`${s.invoices.paid} + ${collect}` }).where(eq(s.invoices.id, part.invoiceId));
+        const [party] = await tx.select().from(s.parties).where(eq(s.parties.id, part.partyId)).for("update");
+        await tx.update(s.parties).set({ balance: round(party.balance - remaining) }).where(eq(s.parties.id, part.partyId));
+        await tx.insert(s.ledger).values({ partyId: part.partyId, invoiceId: part.invoiceId, description: `سداد مبكر لقسط ${part.dueDate} — خصم ${formatMoney(discount)} ج.م`, credit: remaining, debit: 0 });
+        if (collect > 0) await tx.insert(s.cashEntries).values({ type: "in", category: "أقساط", description: `سداد مبكر — ${party.name}`, amount: collect, invoiceId: part.invoiceId, userName: user.name });
+        return { discount, collected: collect, remaining };
+      });
+    }
+    case "rotateTerminalKey": {
+      // مفتاح جهاز الفيزا: يظهر مرة واحدة للمدير ويُستبدل بآخر عند الطلب
+      if (user.role !== "admin") throw new InputError("هذه العملية للمدير فقط", 403);
+      const key = randomBytes(16).toString("hex");
+      const [cfgRow] = await db.select().from(s.settings).where(eq(s.settings.id, 1));
+      await db.update(s.settings).set({ data: { ...((cfgRow?.data || {}) as Cfg), terminalKey: key } }).where(eq(s.settings.id, 1));
+      return { terminalKey: key };
+    }
+    case "takeCardTransaction": {
+      // آخر عملية فيزا وصلت من جهاز الدفع (خلال 30 دقيقة) ولم تُستخدم بعد
+      return db.transaction(async tx => {
+        const [row] = await tx.select().from(s.cardTransactions)
+          .where(and(sql`${s.cardTransactions.usedAt} is null`, gte(s.cardTransactions.receivedAt, new Date(Date.now() - 30 * 60000))))
+          .orderBy(desc(s.cardTransactions.receivedAt)).limit(1).for("update");
+        if (!row) throw new InputError("لا توجد عملية فيزا جديدة من الجهاز. تأكد أن الجهاز أرسل العملية");
+        await tx.update(s.cardTransactions).set({ usedAt: new Date() }).where(eq(s.cardTransactions.id, row.id));
+        return { amount: row.amount, reference: row.reference };
+      });
     }
     case "applyLateFee": {
       const installmentId = intId(b.installmentId);

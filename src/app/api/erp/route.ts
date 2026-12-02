@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -22,7 +23,7 @@ import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
 import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
 import { runBackupDrill } from "@/lib/backup-drill";
 import { fontIds } from "@/lib/appearance";
-import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, runExtraAction, trainingOn } from "@/lib/erp-extras";
+import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, parseAddresses, runExtraAction, trainingOn } from "@/lib/erp-extras";
 
 export const dynamic = "force-dynamic";
 import { InputError } from "@/lib/input-error";
@@ -63,7 +64,7 @@ async function bootstrap(user: typeof s.users.$inferSelect) {
     cashEntries: financial || user.permissions.includes("treasury") ? cashEntries : [],
     users: user.role === "admin" ? users.map(publicUser) : [publicUser(user)],
     shifts: financial || user.permissions.includes("treasury") ? shifts : [],
-    settings: { ...defaultSettings, ...config[0]?.data }, currentUser: publicUser(user),
+    settings: { ...defaultSettings, ...config[0]?.data, terminalKey: "", terminalKeySet: Boolean(config[0]?.data?.terminalKey) }, currentUser: publicUser(user),
     productUnits: productUnits.map(u => ({ ...u, price: canSeeCosts ? u.price : null })),
     batches,
     purchaseOrders: canPurchase ? purchaseOrders : [], purchaseOrderItems: canPurchase ? purchaseOrderItems : [],
@@ -231,7 +232,7 @@ async function readImportRows(b: Record<string, unknown>) {
 const IMPORT_LABELS: Record<string, string> = { sku: "الكود", name: "اسم الصنف", price: "سعر البيع" };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-interface InvoiceInput { paymentRef?: string; type: string; partyId: number | null; items: { productId: number; quantity: number; price: number; unitFactor?: number; batchNumber?: string; expiryDate?: string }[]; paid: number; paymentMethod: string; note?: string; overpayment?: string }
+interface InvoiceInput { paymentRef?: string; redeemPoints?: number; type: string; partyId: number | null; items: { productId: number; quantity: number; price: number; unitFactor?: number; batchNumber?: string; expiryDate?: string }[]; paid: number; paymentMethod: string; note?: string; overpayment?: string }
 
 // منطق إنشاء الفاتورة المشترك (بيع/شراء/مرتجع + استلام أمر شراء + تحويل عرض سعر + تنفيذ حجز)
 async function runInvoice(tx: Tx, user: typeof s.users.$inferSelect, input: InvoiceInput) {
@@ -281,21 +282,42 @@ async function runInvoice(tx: Tx, user: typeof s.users.$inferSelect, input: Invo
     const lineTotal = promoTotal ?? round(unitQty * price);
     items.push({ invoiceId: 0, productId, sku: p.sku, name: p.name, unit: p.unit, quantity: baseQty, price: promoTotal !== null ? round(promoTotal / unitQty) : price, cost: p.cost }); total += lineTotal; cost += baseQty * p.cost;
   }
-  total = round(total); cost = round(cost); const tendered = num(input.paid, "المبلغ المدفوع"); const paid = Math.min(tendered, total);
+  total = round(total); cost = round(cost);
   const isReturn = type.includes("return"); const isSupplier = type === "purchase" || type === "purchase-return";
   let party: typeof s.parties.$inferSelect | undefined;
   if (input.partyId) { [party] = await tx.select().from(s.parties).where(and(eq(s.parties.id, id(input.partyId)), eq(s.parties.active, true))).for("update"); if (!party) throw new InputError("حساب العميل أو المورد غير موجود أو مؤرشف"); }
   if (party && party.type !== (isSupplier ? "supplier" : "customer")) throw new InputError("نوع الحساب لا يتوافق مع الفاتورة");
+  // نقاط الولاء: استبدال النقاط بخصم على البيع، وكسب نقاط على صافي البيع (وخصم النقاط عند المرتجع)
+  let discount = 0, loyaltyRedeemed = 0, loyaltyEarned = 0;
+  if (party && !isSupplier && (type === "sale" || type === "sale-return")) {
+    const [cfgRow] = await tx.select().from(s.settings).where(eq(s.settings.id, 1));
+    const cfg = { ...defaultSettings, ...(cfgRow?.data || {}) };
+    const rate = Number(cfg.loyaltyEarnPer100) || 0; const value = Number(cfg.loyaltyPointValue) || 0;
+    if (type === "sale") {
+      const redeem = Math.max(0, Math.trunc(Number(input.redeemPoints) || 0));
+      if (redeem > 0) {
+        if (!value) throw new InputError("استبدال النقاط غير مفعّل من الإعدادات");
+        if (redeem > party.points) throw new InputError("نقاط العميل غير كافية");
+        discount = round(Math.min(redeem * value, total));
+        loyaltyRedeemed = Math.min(redeem, Math.ceil(discount / value));
+      }
+      total = round(total - discount);
+      loyaltyEarned = rate ? Math.floor(total * rate / 100) : 0;
+    } else {
+      loyaltyEarned = -Math.min(party.points, rate ? Math.floor(total * rate / 100) : 0);
+    }
+  }
+  const tendered = num(input.paid, "المبلغ المدفوع"); const paid = Math.min(tendered, total);
   if (total > paid && !party) throw new InputError("اختر حساب العميل أو المورد لحفظ فاتورة آجلة");
   const extra = input.overpayment === "credit" && party && !isReturn ? round(tendered - paid) : 0;
   const balanceDelta = round((total - paid) * (isReturn ? -1 : 1) - extra);
   if (party && !isSupplier && !isReturn && balanceDelta > 0 && party.balance + balanceDelta > party.creditLimit) throw new InputError("قيمة الفاتورة تتجاوز الحد الائتماني للعميل");
   const [max] = await tx.select({ max: sql<number>`coalesce(max(${s.invoices.number}), 5000)` }).from(s.invoices); const number = Number(max.max) + 1;
   const method = ["نقدي", "فيزا / شبكة", "إنستاباي / محفظة", "آجل / تقسيط"].includes(input.paymentMethod) ? input.paymentMethod : "نقدي";
-  const [inv] = await tx.insert(s.invoices).values({ number, type, partyId: party?.id || null, partyName: party?.name || (isSupplier ? "مورد نقدي" : "عميل نقدي"), total, paid, cost, paymentMethod: method, paymentRef: input.paymentRef || "", userName: user.name, note: text(input.note || "", "", false) }).returning();
+  const [inv] = await tx.insert(s.invoices).values({ number, type, partyId: party?.id || null, partyName: party?.name || (isSupplier ? "مورد نقدي" : "عميل نقدي"), total, paid, cost, paymentMethod: method, paymentRef: input.paymentRef || "", userName: user.name, note: text(input.note || "", "", false), discount, loyaltyEarned, loyaltyRedeemed }).returning();
   await tx.insert(s.invoiceItems).values(items.map(i => ({ ...i, invoiceId: inv.id })));
   if (party) {
-    await tx.update(s.parties).set({ balance: round(party.balance + balanceDelta) }).where(eq(s.parties.id, party.id));
+    await tx.update(s.parties).set({ balance: round(party.balance + balanceDelta), points: party.points - loyaltyRedeemed + loyaltyEarned }).where(eq(s.parties.id, party.id));
     await tx.insert(s.ledger).values({ partyId: party.id, invoiceId: inv.id, description: `${isReturn ? "مرتجع" : "فاتورة"} #${number}`, debit: isReturn ? 0 : total, credit: isReturn ? total : 0 });
     if (paid + extra > 0) await tx.insert(s.ledger).values({ partyId: party.id, invoiceId: inv.id, description: `${isReturn ? "رد قيمة" : "سداد"} فاتورة #${number}`, debit: isReturn ? paid : 0, credit: isReturn ? 0 : round(paid + extra) });
   }
@@ -604,12 +626,12 @@ export async function POST(request: NextRequest) {
       result = { size: run.size, checksum: run.checksum, encrypted: run.encrypted, status: run.status, error: run.error };
     } else if (action === "saveParty") {
       const type = b.type === "supplier" ? "supplier" : "customer"; if (user.role !== "admin" && !user.permissions.includes(type === "supplier" ? "suppliers" : "customers")) throw new InputError("صلاحية غير كافية", 403);
-      const opening = num(b.openingBalance, "رصيد افتتاحي", -1e9); const values = { name: text(b.name, "الاسم"), type, phone: text(b.phone, "", false), address: text(b.address, "", false), openingBalance: opening, creditLimit: num(b.creditLimit), notes: text(b.notes, "", false) };
-      result = await db.transaction(async tx => { if (b.id) { const [p] = await tx.select().from(s.parties).where(eq(s.parties.id, id(b.id))).for("update"); if (!p) throw new InputError("الحساب غير موجود"); const delta = round(opening - p.openingBalance); await tx.update(s.parties).set({ ...values, balance: round(p.balance + delta) }).where(eq(s.parties.id, p.id)); if (delta) await tx.insert(s.ledger).values({ partyId: p.id, description: "تعديل الرصيد الافتتاحي", debit: Math.max(delta, 0), credit: Math.max(-delta, 0) }); return p.id; } const [p] = await tx.insert(s.parties).values({ ...values, balance: opening }).returning(); if (opening) await tx.insert(s.ledger).values({ partyId: p.id, description: "رصيد افتتاحي", debit: Math.max(opening, 0), credit: Math.max(-opening, 0) }); return p.id; });
+      const opening = num(b.openingBalance, "رصيد افتتاحي", -1e9); const values = { name: text(b.name, "الاسم"), type, phone: text(b.phone, "", false), address: text(b.address, "", false), openingBalance: opening, creditLimit: num(b.creditLimit), notes: text(b.notes, "", false), addresses: parseAddresses(b.addresses) };
+      result = await db.transaction(async tx => { if (b.id) { const [p] = await tx.select().from(s.parties).where(eq(s.parties.id, id(b.id))).for("update"); if (!p) throw new InputError("الحساب غير موجود"); const delta = round(opening - p.openingBalance); await tx.update(s.parties).set({ ...values, balance: round(p.balance + delta) }).where(eq(s.parties.id, p.id)); if (delta) await tx.insert(s.ledger).values({ partyId: p.id, description: "تعديل الرصيد الافتتاحي", debit: Math.max(delta, 0), credit: Math.max(-delta, 0) }); return p.id; } const [p] = await tx.insert(s.parties).values({ ...values, balance: opening, publicToken: randomBytes(16).toString("hex") }).returning(); if (opening) await tx.insert(s.ledger).values({ partyId: p.id, description: "رصيد افتتاحي", debit: Math.max(opening, 0), credit: Math.max(-opening, 0) }); return p.id; });
     } else if (action === "deleteParty") {
       if (user.role !== "admin") throw new InputError("هذه العملية للمدير فقط", 403); const [p] = await db.select().from(s.parties).where(eq(s.parties.id, id(b.id))); if (!p || Math.abs(p.balance) > .001) throw new InputError("يجب تسوية رصيد الحساب قبل أرشفته"); await db.update(s.parties).set({ active: false }).where(eq(s.parties.id, p.id));
     } else if (action === "saveInvoice") {
-      result = await db.transaction(async tx => runInvoice(tx, user, { type: String(b.type), partyId: b.partyId ? Number(b.partyId) : null, items: b.items, paid: b.paid, paymentMethod: String(b.paymentMethod || "نقدي"), paymentRef: typeof b.paymentRef === "string" ? b.paymentRef.trim().slice(0, 120) : "", note: b.note, overpayment: b.overpayment }));
+      result = await db.transaction(async tx => runInvoice(tx, user, { type: String(b.type), partyId: b.partyId ? Number(b.partyId) : null, items: b.items, paid: b.paid, redeemPoints: Number(b.redeemPoints) || 0, paymentMethod: String(b.paymentMethod || "نقدي"), paymentRef: typeof b.paymentRef === "string" ? b.paymentRef.trim().slice(0, 120) : "", note: b.note, overpayment: b.overpayment }));
     } else if (action === "saveExpense") {
       const amount = num(b.amount, "مبلغ موجب", .01); const type = b.type === "in" ? "in" : "out";
       result = (await db.insert(s.cashEntries).values({ type, category: text(b.category, "التصنيف"), description: text(b.description, "البيان"), amount, paymentMethod: "نقدي", userName: user.name }).returning())[0];
@@ -681,6 +703,12 @@ export async function POST(request: NextRequest) {
       value.license = config?.data.license || "";
       value.lockMinutes = Math.min(120, Math.max(0, Math.round(Number(value.lockMinutes) || 0))); value.lateFeePercent = Math.min(20, Math.max(0, Number(value.lateFeePercent) || 0));
       value.salesGoalDaily = Math.max(0, Number(value.salesGoalDaily) || 0); value.salesGoalMonthly = Math.max(0, Number(value.salesGoalMonthly) || 0); value.statementDay = Math.min(28, Math.max(0, Math.round(Number(value.statementDay) || 0))); value.trainingMode = value.trainingMode === true; value.licensePlan = config?.data.licensePlan || "";
+      value.earlyDiscountPercent = Math.min(20, Math.max(0, Number(value.earlyDiscountPercent) || 0));
+      value.loyaltyEarnPer100 = Math.min(100, Math.max(0, Math.round(Number(value.loyaltyEarnPer100) || 0)));
+      value.loyaltyPointValue = Math.min(1000, Math.max(0, Number(value.loyaltyPointValue) || 0));
+      value.invoiceTerms = String(value.invoiceTerms || "").slice(0, 1000);
+      value.publicBaseUrl = String(value.publicBaseUrl || "").trim().replace(/\/+$/, ""); value.terminalKey = config?.data.terminalKey || ""; delete value.terminalKeySet;
+      if (value.publicBaseUrl && !/^https?:\/\/[^\s]+$/i.test(value.publicBaseUrl)) throw new InputError("رابط الاستعلام العام يجب أن يبدأ بـ http:// أو https://");
       if (String(value.logo).length > 1800000) throw new InputError("الشعار أكبر من الحد المسموح");
       if (value.printAgentUrl && !/^https?:\/\/[^\s]+$/.test(String(value.printAgentUrl))) throw new InputError("رابط وكيل الطباعة غير صحيح");
       await db.update(s.settings).set({ data: value }).where(eq(s.settings.id, 1));
