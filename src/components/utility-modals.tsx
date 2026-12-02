@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
-import { Search, Package, UsersRound, Truck, ReceiptText, ArrowLeft, ChevronLeft, ChevronRight, X, FileText, Printer, Download, Banknote, Phone, MapPin, Barcode, Database, Cloud, HardDrive, RefreshCw, Upload, ShieldCheck, CheckCircle2, AlertTriangle, BadgeCheck, Check, Copy, Sparkles, LockKeyhole, ExternalLink, LoaderCircle, Link2 } from "lucide-react";
+import { Search, Package, UsersRound, Truck, ReceiptText, ArrowLeft, ChevronLeft, ChevronRight, X, FileText, Printer, Download, Banknote, Phone, MapPin, Barcode, Database, Cloud, HardDrive, RefreshCw, Upload, ShieldCheck, CheckCircle2, AlertTriangle, BadgeCheck, Check, Copy, Sparkles, LockKeyhole, ExternalLink, LoaderCircle, Link2, Plus, Trash2 } from "lucide-react";
 import { useApp, type ModalPayload } from "./app-context";
 import { Modal, Field, EmptyState, downloadCSV, downloadFile, money } from "./ui";
 import { formatMoney, dateLabel, invoiceLabels } from "@/lib/types";
@@ -25,10 +25,63 @@ export function StatementModal({ payload }: { payload: ModalPayload }) {
   return <Modal title={`كشف حساب — ${party.name}`} subtitle="كل الحركات، رصيد واضح، وحسابات تطمئن إليها" icon={FileText} onClose={closeModal} wide><div className="printable"><div className="statement-party-info"><span><Phone size={12}/><b dir="ltr">{party.phone || "لا يوجد هاتف"}</b></span><span><MapPin size={12}/>{party.address || "لم يتم إدخال عنوان"}</span><span className="badge badge-green">{party.type === "customer" ? "حساب عميل" : "حساب مورد"}</span></div><div className="statement-summary"><div><span>إجمالي المدين</span><strong>{formatMoney(all.reduce((a, e) => a + e.debit, 0))}</strong></div><div><span>إجمالي الدائن / المسدد</span><strong>{formatMoney(all.reduce((a, e) => a + e.credit, 0))}</strong></div><div><span>الرصيد الحالي (ج.م)</span><strong>{formatMoney(party.balance)}</strong></div></div><div className="form-grid no-print" style={{ marginBottom: 15 }}><Field label="من تاريخ"><input type="date" value={from} max={to || undefined} onChange={e => { setFrom(e.target.value); setPage(0); }}/></Field><Field label="إلى تاريخ"><input type="date" value={to} min={from || undefined} onChange={e => { setTo(e.target.value); setPage(0); }}/></Field></div><h2 className="print-only" style={{ textAlign: "center", fontSize: 20, marginBottom: 15 }}>{data.settings.storeName} — كشف حساب {party.name}</h2><table className="statement-table screen-only"><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>{rows()}</tbody></table><table className="statement-table print-only"><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>{rows(true)}</tbody></table>{!entries.length && <EmptyState icon={FileText} title="لا توجد حركات في الفترة المحددة"/>}</div><div className="statement-actions no-print"><button className="button button-outline" onClick={() => openModal("payment", { party })}><Banknote size={15}/>{party.type === "supplier" ? "سند صرف" : "سند قبض"}</button><div><button disabled={!page} onClick={() => setPage(page - 1)}><ChevronRight size={13}/></button>{page + 1} / {Math.max(1, Math.ceil(entries.length / 7))}<button disabled={(page + 1) * 7 >= entries.length} onClick={() => setPage(page + 1)}><ChevronLeft size={13}/></button></div><button className="button button-white" onClick={() => downloadCSV(`كشف-حساب-${party.name}`, ["التاريخ", "البيان", "مدين", "دائن", "الرصيد"], entries.map(e => [dateLabel(e.createdAt), e.description, e.debit, e.credit, e.balance]))}><Download size={15}/>تصدير</button><button className="button button-primary" onClick={() => window.print()}><Printer size={15}/>طباعة الكشف</button></div></Modal>;
 }
 function BarcodeSVG({ value, format, onError }: { value: string; format: string; onError?: (message: string) => void }) { const ref = useRef<SVGSVGElement>(null); useEffect(() => { if (ref.current) { try { JsBarcode(ref.current, value, { format, width: 1.3, height: 39, fontSize: 10, margin: 4, background: "#ffffff", lineColor: "#20352a", displayValue: true }); onError?.(""); } catch { onError?.(format === "EAN13" ? "EAN13 يتطلب 12 رقماً، أو 13 رقماً برقم تحقق صحيح." : "تعذّر إنشاء الباركود لهذا الكود."); } } }, [value, format, onError]); return <svg ref={ref} aria-label={`باركود ${value}`}/>; }
+// مقاسات الملصقات المتاحة (مم): الافتراضي 50×30 كما كان
+const LABEL_SIZES = {
+  "38x25": { title: "38 × 25 مم (صغير، مجوهرات)", w: 38, h: 25 },
+  "50x30": { title: "50 × 30 مم (افتراضي)", w: 50, h: 30 },
+  "60x40": { title: "60 × 40 مم (ملصق رف)", w: 60, h: 40 },
+} as const;
+type LabelSize = keyof typeof LABEL_SIZES;
+interface LabelJob { key: number; productId: number; copies: number }
+
+// استوديو الباركود: صنف واحد أو قائمة طباعة بعدة أصناف، ومقاس الملصق
 export function BarcodeModal({ payload }: { payload: ModalPayload }) {
-  const { data, closeModal } = useApp(); const [productId, setProductId] = useState(payload.product?.id || data.products[0]?.id); const [format, setFormat] = useState("CODE128"); const [copies, setCopies] = useState(12); const [error, setError] = useState(""); const product = data.products.find(p => p.id === productId); const [showPrice, setShowPrice] = useState(true); const [showStore, setShowStore] = useState(true);
-  function Label({ validate = false }: { validate?: boolean }) { return product ? <div className="barcode-label">{showStore && <strong>{data.settings.storeName}</strong>}<span>{product.name}</span><BarcodeSVG value={product.sku} format={format} onError={validate ? setError : undefined}/>{showPrice && <b>{formatMoney(product.price)} ج.م</b>}</div> : null; }
-  return <Modal title="استوديو ملصقات الباركود" subtitle="ملصقات واضحة واحترافية، جاهزة للطباعة والمسح" icon={Barcode} onClose={closeModal} wide><div className="barcode-layout"><div className="barcode-form"><Field label="اختر الصنف"><select value={productId} onChange={e => setProductId(Number(e.target.value))}>{data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field><Field label="نوع الباركود"><select dir="ltr" value={format} onChange={e => setFormat(e.target.value)}><option>CODE128</option><option>EAN13</option></select></Field><Field label="عدد الملصقات"><input type="number" min="1" max="100" value={copies} onChange={e => setCopies(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}/></Field><Field label="مقاس الملصق"><input readOnly value="50 × 30 مم"/></Field><div style={{ display: "flex", gap: 16, fontSize: 10, color: "#91a596", gridColumn: "1/-1" }}><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={showPrice} onChange={e => setShowPrice(e.target.checked)}/>عرض السعر</label><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={showStore} onChange={e => setShowStore(e.target.checked)}/>اسم المتجر</label></div></div><div className="barcode-preview-wrap"><Label validate/><p>معاينة الملصق · 50 × 30 مم</p>{error && <div className="form-error">{error}</div>}</div></div><div className="barcode-copies-preview printable">{Array.from({ length: Math.floor(copies) }, (_, i) => <Label key={i}/>)}</div><div className="modal-footer"><span className="footer-hint">{copies} ملصق · اختر المقاس الفعلي 100% عند الطباعة</span><button className="button button-white" onClick={closeModal}>إلغاء</button><button className="button button-primary" disabled={!!error || !product} onClick={() => window.print()}><Printer size={16}/>طباعة الملصقات</button></div></Modal>;
+  const { data, closeModal } = useApp();
+  const [productId, setProductId] = useState<number>(payload.product?.id || data.products[0]?.id);
+  const [format, setFormat] = useState("CODE128");
+  const [copies, setCopies] = useState(12);
+  const [size, setSize] = useState<LabelSize>("50x30");
+  const [queue, setQueue] = useState<LabelJob[]>([]);
+  const [error, setError] = useState("");
+  const [showPrice, setShowPrice] = useState(true);
+  const [showStore, setShowStore] = useState(true);
+  const nextKey = useRef(1);
+  const product = data.products.find(p => p.id === productId);
+  const dims = LABEL_SIZES[size];
+  // ما يُطبع: القائمة إن وُجدت، وإلا الصنف المختار وحده
+  const jobs: LabelJob[] = queue.length ? queue : product ? [{ key: 0, productId: product.id, copies }] : [];
+  const totalLabels = jobs.reduce((sum, job) => sum + job.copies, 0);
+  const productOf = (id: number) => data.products.find(p => p.id === id);
+
+  function addToQueue() {
+    if (!product) return;
+    setQueue(previous => [...previous, { key: nextKey.current++, productId: product.id, copies }]);
+  }
+
+  function renderLabel(item: { name: string; sku: string; price: number }, options: { validate?: boolean; sized?: boolean; key?: string } = {}) {
+    return <div key={options.key} className="barcode-label" style={options.sized ? { width: `${dims.w}mm`, minHeight: `${dims.h}mm` } : undefined}>
+      {showStore && <strong>{data.settings.storeName}</strong>}<span>{item.name}</span>
+      <BarcodeSVG value={item.sku} format={format} onError={options.validate ? setError : undefined}/>
+      {showPrice && <b>{formatMoney(item.price)} ج.م</b>}
+    </div>;
+  }
+
+  return <Modal title="استوديو ملصقات الباركود" subtitle="ملصقات واضحة واحترافية، جاهزة للطباعة والمسح" icon={Barcode} onClose={closeModal} wide>
+    <div className="barcode-layout">
+      <div className="barcode-form">
+        <Field label="اختر الصنف"><select value={productId} onChange={e => setProductId(Number(e.target.value))}>{data.products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="نوع الباركود"><select dir="ltr" value={format} onChange={e => setFormat(e.target.value)}><option>CODE128</option><option>EAN13</option></select></Field>
+        <Field label="عدد الملصقات"><input type="number" min="1" max="100" value={copies} onChange={e => setCopies(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}/></Field>
+        <Field label="مقاس الملصق"><select value={size} onChange={e => setSize(e.target.value as LabelSize)}>{Object.entries(LABEL_SIZES).map(([key, value]) => <option key={key} value={key}>{value.title}</option>)}</select></Field>
+        <div style={{ display: "flex", gap: 16, fontSize: 10, color: "#91a596", gridColumn: "1/-1" }}><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={showPrice} onChange={e => setShowPrice(e.target.checked)}/>عرض السعر</label><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={showStore} onChange={e => setShowStore(e.target.checked)}/>اسم المتجر</label></div>
+        <div className="barcode-queue-actions" style={{ gridColumn: "1/-1" }}><button type="button" className="button button-outline button-small" disabled={!product} onClick={addToQueue}><Plus size={14}/>أضف الصنف للقائمة</button>{queue.length > 0 && <button type="button" className="button button-outline button-small" onClick={() => setQueue([])}><Trash2 size={14}/>مسح القائمة</button>}</div>
+        {queue.length > 0 && <ul className="barcode-queue" aria-label="قائمة الطباعة" style={{ gridColumn: "1/-1" }}>{queue.map(job => { const item = productOf(job.productId); return <li key={job.key}><span>{item?.name || "صنف محذوف"}</span><small>× {job.copies}</small><button type="button" aria-label={`إزالة ${item?.name || "الصنف"}`} onClick={() => setQueue(previous => previous.filter(x => x.key !== job.key))}><X size={12}/></button></li>; })}</ul>}
+      </div>
+      <div className="barcode-preview-wrap">{product && renderLabel(product, { validate: true })}<p>معاينة الملصق · {dims.w} × {dims.h} مم</p>{error && <div className="form-error">{error}</div>}</div>
+    </div>
+    <div className="barcode-copies-preview printable">{jobs.flatMap(job => { const item = productOf(job.productId); return item ? Array.from({ length: job.copies }, (_, i) => renderLabel(item, { sized: true, key: `${job.key}-${i}` })) : []; })}</div>
+    <div className="modal-footer"><span className="footer-hint">{totalLabels} ملصق من {jobs.length} صنف · {dims.w} × {dims.h} مم · اختر 100% عند الطباعة</span><button className="button button-white" onClick={closeModal}>إلغاء</button><button className="button button-primary" disabled={!!error || jobs.length === 0} onClick={() => window.print()}><Printer size={16}/>طباعة الملصقات</button></div>
+  </Modal>;
 }
 
 export function DatabaseModal() {

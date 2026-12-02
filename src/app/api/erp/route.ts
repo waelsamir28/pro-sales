@@ -23,7 +23,8 @@ import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
 import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
 import { runBackupDrill } from "@/lib/backup-drill";
 import { fontIds } from "@/lib/appearance";
-import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, parseAddresses, runExtraAction, trainingOn } from "@/lib/erp-extras";
+import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, managerApproves, parseAddresses, returnCheck, runExtraAction, trainingOn } from "@/lib/erp-extras";
+import { returnWithinPolicy } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 import { InputError } from "@/lib/input-error";
@@ -87,6 +88,7 @@ export async function GET(request: NextRequest) {
     if (licenseLocked(licenseConfig?.data, new Date())) return NextResponse.json({ licenseLocked: true, licensePlan: licenseConfig?.data.licensePlan || "", licenseExpires: licenseConfig?.data.licenseExpires || "", storeName: licenseConfig?.data.storeName || defaultSettings.storeName, logo: licenseConfig?.data.logo || "", currentUser: publicUser(user) }, { status: 402 });
     const view = request.nextUrl.searchParams.get("view") || "";
     const params = request.nextUrl.searchParams;
+    if (view === "returnCheck") return NextResponse.json(await returnCheck(params.get("number"), new Date()));
     if (["extras", "deadStock", "supplierPrices", "archive"].includes(view)) return NextResponse.json(await extrasGet(view, user, params));
     // اقتراح 4: النسخة الاحتياطية (عادية أو مشفرة)
     if (view === "backup") {
@@ -232,7 +234,7 @@ async function readImportRows(b: Record<string, unknown>) {
 const IMPORT_LABELS: Record<string, string> = { sku: "الكود", name: "اسم الصنف", price: "سعر البيع" };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-interface InvoiceInput { paymentRef?: string; redeemPoints?: number; type: string; partyId: number | null; items: { productId: number; quantity: number; price: number; unitFactor?: number; batchNumber?: string; expiryDate?: string }[]; paid: number; paymentMethod: string; note?: string; overpayment?: string }
+interface InvoiceInput { paymentRef?: string; redeemPoints?: number; originalInvoiceNumber?: number; managerUsername?: string; managerPassword?: string; type: string; partyId: number | null; items: { productId: number; quantity: number; price: number; unitFactor?: number; batchNumber?: string; expiryDate?: string }[]; paid: number; paymentMethod: string; note?: string; overpayment?: string }
 
 // منطق إنشاء الفاتورة المشترك (بيع/شراء/مرتجع + استلام أمر شراء + تحويل عرض سعر + تنفيذ حجز)
 async function runInvoice(tx: Tx, user: typeof s.users.$inferSelect, input: InvoiceInput) {
@@ -287,6 +289,21 @@ async function runInvoice(tx: Tx, user: typeof s.users.$inferSelect, input: Invo
   let party: typeof s.parties.$inferSelect | undefined;
   if (input.partyId) { [party] = await tx.select().from(s.parties).where(and(eq(s.parties.id, id(input.partyId)), eq(s.parties.active, true))).for("update"); if (!party) throw new InputError("حساب العميل أو المورد غير موجود أو مؤرشف"); }
   if (party && party.type !== (isSupplier ? "supplier" : "customer")) throw new InputError("نوع الحساب لا يتوافق مع الفاتورة");
+  // المرتجع يشير لفاتورة بيع أصلية على نفس العميل، وبعد مدة الإرجاع يحتاج موافقة مدير
+  let originalInvoiceId: number | null = null;
+  if (type === "sale-return") {
+    const number = Math.trunc(Number(input.originalInvoiceNumber));
+    const [original] = number > 0 ? await tx.select().from(s.invoices).where(eq(s.invoices.number, number)).limit(1) : [];
+    if (!original || original.type !== "sale") throw new InputError("اكتب رقم فاتورة البيع الأصلية للمرتجع");
+    if (original.partyId && party?.id !== original.partyId) throw new InputError("المرتجع يجب أن يكون على نفس العميل في الفاتورة الأصلية");
+    const [cfgRow] = await tx.select().from(s.settings).where(eq(s.settings.id, 1));
+    const returnDays = Number.isFinite(Number((cfgRow?.data as { returnDays?: unknown } | undefined)?.returnDays)) ? Number((cfgRow?.data as { returnDays?: unknown }).returnDays) : 14;
+    if (!returnWithinPolicy(new Date(original.createdAt), returnDays, new Date()) && user.role !== "admin") {
+      const approved = await managerApproves(String(input.managerUsername || ""), String(input.managerPassword || ""));
+      if (!approved) throw new InputError("المرتجع بعد المدة المسموحة ويحتاج موافقة مدير (اسم مستخدم وكلمة مرور المدير)", 403);
+    }
+    originalInvoiceId = original.id;
+  }
   // نقاط الولاء: استبدال النقاط بخصم على البيع، وكسب نقاط على صافي البيع (وخصم النقاط عند المرتجع)
   let discount = 0, loyaltyRedeemed = 0, loyaltyEarned = 0;
   if (party && !isSupplier && (type === "sale" || type === "sale-return")) {
@@ -314,7 +331,7 @@ async function runInvoice(tx: Tx, user: typeof s.users.$inferSelect, input: Invo
   if (party && !isSupplier && !isReturn && balanceDelta > 0 && party.balance + balanceDelta > party.creditLimit) throw new InputError("قيمة الفاتورة تتجاوز الحد الائتماني للعميل");
   const [max] = await tx.select({ max: sql<number>`coalesce(max(${s.invoices.number}), 5000)` }).from(s.invoices); const number = Number(max.max) + 1;
   const method = ["نقدي", "فيزا / شبكة", "إنستاباي / محفظة", "آجل / تقسيط"].includes(input.paymentMethod) ? input.paymentMethod : "نقدي";
-  const [inv] = await tx.insert(s.invoices).values({ number, type, partyId: party?.id || null, partyName: party?.name || (isSupplier ? "مورد نقدي" : "عميل نقدي"), total, paid, cost, paymentMethod: method, paymentRef: input.paymentRef || "", userName: user.name, note: text(input.note || "", "", false), discount, loyaltyEarned, loyaltyRedeemed }).returning();
+  const [inv] = await tx.insert(s.invoices).values({ number, type, partyId: party?.id || null, partyName: party?.name || (isSupplier ? "مورد نقدي" : "عميل نقدي"), total, paid, cost, paymentMethod: method, paymentRef: input.paymentRef || "", userName: user.name, note: text(input.note || "", "", false), discount, loyaltyEarned, loyaltyRedeemed, originalInvoiceId }).returning();
   await tx.insert(s.invoiceItems).values(items.map(i => ({ ...i, invoiceId: inv.id })));
   if (party) {
     await tx.update(s.parties).set({ balance: round(party.balance + balanceDelta), points: party.points - loyaltyRedeemed + loyaltyEarned }).where(eq(s.parties.id, party.id));
@@ -626,12 +643,12 @@ export async function POST(request: NextRequest) {
       result = { size: run.size, checksum: run.checksum, encrypted: run.encrypted, status: run.status, error: run.error };
     } else if (action === "saveParty") {
       const type = b.type === "supplier" ? "supplier" : "customer"; if (user.role !== "admin" && !user.permissions.includes(type === "supplier" ? "suppliers" : "customers")) throw new InputError("صلاحية غير كافية", 403);
-      const opening = num(b.openingBalance, "رصيد افتتاحي", -1e9); const values = { name: text(b.name, "الاسم"), type, phone: text(b.phone, "", false), address: text(b.address, "", false), openingBalance: opening, creditLimit: num(b.creditLimit), notes: text(b.notes, "", false), addresses: parseAddresses(b.addresses) };
+      const opening = num(b.openingBalance, "رصيد افتتاحي", -1e9); const values = { name: text(b.name, "الاسم"), type, phone: text(b.phone, "", false), address: text(b.address, "", false), openingBalance: opening, creditLimit: num(b.creditLimit), notes: text(b.notes, "", false), addresses: parseAddresses(b.addresses), nextDueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(b.nextDueDate || "")) ? String(b.nextDueDate) : "", nextDueAmount: Math.max(0, Number(b.nextDueAmount) || 0) };
       result = await db.transaction(async tx => { if (b.id) { const [p] = await tx.select().from(s.parties).where(eq(s.parties.id, id(b.id))).for("update"); if (!p) throw new InputError("الحساب غير موجود"); const delta = round(opening - p.openingBalance); await tx.update(s.parties).set({ ...values, balance: round(p.balance + delta) }).where(eq(s.parties.id, p.id)); if (delta) await tx.insert(s.ledger).values({ partyId: p.id, description: "تعديل الرصيد الافتتاحي", debit: Math.max(delta, 0), credit: Math.max(-delta, 0) }); return p.id; } const [p] = await tx.insert(s.parties).values({ ...values, balance: opening, publicToken: randomBytes(16).toString("hex") }).returning(); if (opening) await tx.insert(s.ledger).values({ partyId: p.id, description: "رصيد افتتاحي", debit: Math.max(opening, 0), credit: Math.max(-opening, 0) }); return p.id; });
     } else if (action === "deleteParty") {
       if (user.role !== "admin") throw new InputError("هذه العملية للمدير فقط", 403); const [p] = await db.select().from(s.parties).where(eq(s.parties.id, id(b.id))); if (!p || Math.abs(p.balance) > .001) throw new InputError("يجب تسوية رصيد الحساب قبل أرشفته"); await db.update(s.parties).set({ active: false }).where(eq(s.parties.id, p.id));
     } else if (action === "saveInvoice") {
-      result = await db.transaction(async tx => runInvoice(tx, user, { type: String(b.type), partyId: b.partyId ? Number(b.partyId) : null, items: b.items, paid: b.paid, redeemPoints: Number(b.redeemPoints) || 0, paymentMethod: String(b.paymentMethod || "نقدي"), paymentRef: typeof b.paymentRef === "string" ? b.paymentRef.trim().slice(0, 120) : "", note: b.note, overpayment: b.overpayment }));
+      result = await db.transaction(async tx => runInvoice(tx, user, { type: String(b.type), partyId: b.partyId ? Number(b.partyId) : null, items: b.items, paid: b.paid, redeemPoints: Number(b.redeemPoints) || 0, originalInvoiceNumber: Number(b.originalInvoiceNumber) || undefined, managerUsername: typeof b.managerUsername === "string" ? b.managerUsername : "", managerPassword: typeof b.managerPassword === "string" ? b.managerPassword : "", paymentMethod: String(b.paymentMethod || "نقدي"), paymentRef: typeof b.paymentRef === "string" ? b.paymentRef.trim().slice(0, 120) : "", note: b.note, overpayment: b.overpayment }));
     } else if (action === "saveExpense") {
       const amount = num(b.amount, "مبلغ موجب", .01); const type = b.type === "in" ? "in" : "out";
       result = (await db.insert(s.cashEntries).values({ type, category: text(b.category, "التصنيف"), description: text(b.description, "البيان"), amount, paymentMethod: "نقدي", userName: user.name }).returning())[0];
@@ -708,6 +725,7 @@ export async function POST(request: NextRequest) {
       value.loyaltyPointValue = Math.min(1000, Math.max(0, Number(value.loyaltyPointValue) || 0));
       value.invoiceTerms = String(value.invoiceTerms || "").slice(0, 1000);
       value.publicBaseUrl = String(value.publicBaseUrl || "").trim().replace(/\/+$/, ""); value.terminalKey = config?.data.terminalKey || ""; delete value.terminalKeySet;
+      value.vipThreshold = Math.min(1e9, Math.max(0, Number(value.vipThreshold) || 0)); value.customerInactiveDays = Math.min(730, Math.max(1, Math.round(Number(value.customerInactiveDays) || 90))); value.returnDays = Math.min(365, Math.max(0, Math.round(Number(value.returnDays) || 0)));
       if (value.publicBaseUrl && !/^https?:\/\/[^\s]+$/i.test(value.publicBaseUrl)) throw new InputError("رابط الاستعلام العام يجب أن يبدأ بـ http:// أو https://");
       if (String(value.logo).length > 1800000) throw new InputError("الشعار أكبر من الحد المسموح");
       if (value.printAgentUrl && !/^https?:\/\/[^\s]+$/.test(String(value.printAgentUrl))) throw new InputError("رابط وكيل الطباعة غير صحيح");

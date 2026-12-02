@@ -1,10 +1,13 @@
 // منطق الميزات الإضافية على السيرفر: الفواتير المعلّقة، الحضور، المصروفات المتكررة،
 // التوصيل، العروض، غرامات التأخير، أمر الشراء التلقائي، كشوف الحساب، والتقارير الجديدة.
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { InputError } from "@/lib/input-error";
+import { verifyPassword } from "@/lib/auth";
+import { clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
+import { ageInDays, classifyCustomer, DAY_MS, isDueBy, returnWithinPolicy, type CustomerSegment } from "@/lib/policies";
 import { defaultSettings, formatMoney, round } from "@/lib/types";
 
 type User = typeof s.users.$inferSelect;
@@ -99,6 +102,8 @@ export async function extrasView(user: User, now = new Date()) {
   await runDueRecurring(now);
   await runStatementsIfDue(now);
   const financial = isFinancial(user);
+  const canSeeCustomers = financial || user.permissions.includes("customers") || user.permissions.includes("sale");
+  const [segments, supplierDues] = await Promise.all([canSeeCustomers ? customerSegments(now) : Promise.resolve({}), financial ? supplierDuesSoon(now) : Promise.resolve([])]);
   const [held, attendanceRows, recurring, deliveryRows, promotions, lateFees] = await Promise.all([
     db.select().from(s.heldInvoices).where(eq(s.heldInvoices.createdBy, user.name)).orderBy(desc(s.heldInvoices.createdAt)),
     db.select().from(s.attendance).orderBy(desc(s.attendance.checkIn)).limit(300),
@@ -115,7 +120,63 @@ export async function extrasView(user: User, now = new Date()) {
     deliveries: deliveryRows.map(r => ({ ...r.delivery, invoiceNumber: r.invoiceNumber, partyName: r.partyName, total: r.total })),
     promotions,
     lateFees,
+    segments,
+    supplierDues,
   };
+}
+
+// تصنيف العملاء: VIP / عادي / متوقف، حسب صافي المشتريات في آخر سنة وآخر شراء (حدود من الإعدادات)
+export async function customerSegments(now: Date): Promise<Record<number, CustomerSegment>> {
+  const cfg = await currentSettings();
+  const yearAgo = new Date(now.getTime() - 365 * DAY_MS);
+  const [last, yearly] = await Promise.all([
+    db.select({ partyId: s.invoices.partyId, last: sql<Date | null>`max(${s.invoices.createdAt}) filter (where ${s.invoices.type} = 'sale')` })
+      .from(s.invoices).where(sql`${s.invoices.partyId} is not null and ${s.invoices.type} in ('sale', 'sale-return')`).groupBy(s.invoices.partyId),
+    db.select({ partyId: s.invoices.partyId, net: sql<string>`coalesce(sum(case when ${s.invoices.type} = 'sale' then ${s.invoices.total} else -${s.invoices.total} end), 0)` })
+      .from(s.invoices).where(and(sql`${s.invoices.partyId} is not null and ${s.invoices.type} in ('sale', 'sale-return')`, gte(s.invoices.createdAt, yearAgo))).groupBy(s.invoices.partyId),
+  ]);
+  const netById = new Map(yearly.map(row => [row.partyId, Number(row.net)]));
+  const out: Record<number, CustomerSegment> = {};
+  for (const row of last) {
+    if (row.partyId == null || !row.last) continue;
+    const segment = classifyCustomer({ yearNet: netById.get(row.partyId) || 0, lastSale: new Date(row.last) }, { vipThreshold: Number(cfg.vipThreshold) || 0, inactiveDays: Number(cfg.customerInactiveDays) || 90 }, now);
+    if (segment) out[row.partyId] = segment;
+  }
+  return out;
+}
+
+// استحقاقات الموردين خلال 7 أيام (أو متأخرة) مع رصيد مستحق
+export async function supplierDuesSoon(now: Date) {
+  const horizon = dayFormat.format(new Date(now.getTime() + 7 * DAY_MS));
+  const rows = await db.select({ id: s.parties.id, name: s.parties.name, balance: s.parties.balance, nextDueDate: s.parties.nextDueDate, nextDueAmount: s.parties.nextDueAmount })
+    .from(s.parties).where(and(eq(s.parties.type, "supplier"), eq(s.parties.active, true), lte(s.parties.nextDueDate, horizon), sql`${s.parties.nextDueDate} <> ''`, sql`${s.parties.balance} > 0`))
+    .orderBy(s.parties.nextDueDate);
+  return rows.filter(row => isDueBy(row.nextDueDate, horizon)).map(row => ({ ...row, balance: Number(row.balance), nextDueAmount: Number(row.nextDueAmount) }));
+}
+
+// فحص فاتورة البيع الأصلية قبل المرتجع: هل هي داخل مدة الإرجاع؟
+export async function returnCheck(numberRaw: unknown, now: Date) {
+  const number = Math.trunc(Number(numberRaw));
+  if (!(number > 0)) return { found: false as const };
+  const [inv] = await db.select().from(s.invoices).where(eq(s.invoices.number, number)).limit(1);
+  if (!inv || inv.type !== "sale") return { found: false as const };
+  const cfg = await currentSettings();
+  const returnDays = Number.isFinite(Number(cfg.returnDays)) ? Number(cfg.returnDays) : 14;
+  const created = new Date(inv.createdAt);
+  return { found: true as const, id: inv.id, number: inv.number, partyId: inv.partyId, partyName: inv.partyName, total: Number(inv.total), ageDays: ageInDays(created, now), returnDays, withinPolicy: returnWithinPolicy(created, returnDays, now) };
+}
+
+// موافقة المدير بكلمة مروره (للمرتجع بعد المدة). محاولات الفشل محدودة مثل تسجيل الدخول
+export async function managerApproves(username: string, password: string): Promise<boolean> {
+  const name = username.trim();
+  if (!name || !password) return false;
+  const key = `manager:${name}`;
+  if (await isLocked(key)) throw new InputError("تم قفل محاولات موافقة المدير مؤقتاً. حاول بعد 15 دقيقة", 429);
+  const [manager] = await db.select().from(s.users).where(eq(s.users.username, name)).limit(1);
+  const ok = !!manager && manager.active && manager.role === "admin" && verifyPassword(password, manager.passwordHash);
+  if (!ok) { await recordFailure(key); return false; }
+  await clearAttempts(key);
+  return true;
 }
 
 // التقارير والأرشيف (للشاشات التي تقرأ بالرابط)

@@ -16,14 +16,14 @@ try {
   const product = await post('saveProduct', { sku: `TEST-${Date.now()}`, name: 'صنف اختبار آلي', category: 'اختبار', unit: 'قطعة', cost: 15, price: 25, wholesalePrice: 22, stock: 20, minStock: 3, warehouse: 'مخزن الاختبار' });
   const partyId = await post('saveParty', { name: 'عميل اختبار آلي', type: 'customer', phone: '01000000000', address: 'اختبار', openingBalance: 100, creditLimit: 10000 });
   const item = (quantity, price = 25) => [{ productId: product.id, quantity, price }];
-  await post('saveInvoice', { type: 'sale', partyId, items: item(2), paid: 50, paymentMethod: 'نقدي' });
+  const firstSale = await post('saveInvoice', { type: 'sale', partyId, items: item(2), paid: 50, paymentMethod: 'نقدي' });
   const credit = await post('saveInvoice', { type: 'sale', partyId, items: item(4), paid: 30, paymentMethod: 'آجل / تقسيط' });
   let data = await state(); assert.equal(data.products.find(p => p.id === product.id).stock, 14); assert.equal(data.parties.find(p => p.id === partyId).balance, 170);
   await post('saveInvoice', { type: 'sale', partyId, items: item(999), paid: 24975 }, 400);
   data = await state(); assert.equal(data.products.find(p => p.id === product.id).stock, 14, 'Rejected sale must roll back stock');
   const supplier = snapshot.parties.find(p => p.type === 'supplier');
   await post('saveInvoice', { type: 'purchase', partyId: supplier.id, items: item(10, 15), paid: 150, paymentMethod: 'نقدي' });
-  await post('saveInvoice', { type: 'sale-return', partyId, items: item(1), paid: 25, paymentMethod: 'نقدي' });
+  await post('saveInvoice', { type: 'sale-return', partyId, originalInvoiceNumber: firstSale.number, items: item(1), paid: 25, paymentMethod: 'نقدي' });
   await post('saveInvoice', { type: 'purchase-return', partyId: supplier.id, items: item(1, 15), paid: 15, paymentMethod: 'نقدي' });
   data = await state(); assert.equal(data.products.find(p => p.id === product.id).stock, 24);
   await post('createPlan', { invoiceId: credit.id, months: 3, downPayment: 10, startDate: '2027-01-31' });

@@ -10,8 +10,8 @@ export interface QuotationItem { id: number; quotationId: number; productId: num
 export interface Reservation { id: number; productId: number; partyId: number | null; partyName: string; quantity: number; status: string; invoiceId: number | null; createdAt: string; expiresAt: string | null }
 export interface NotificationRow { id: number; channel: string; recipient: string; message: string; status: string; providerRef: string; error: string; relatedType: string; relatedId: number | null; createdAt: string; sentAt: string | null }
 export interface BackupRun { id: number; status: string; sizeBytes: number; checksum: string; encrypted: boolean; storage: string; error: string; createdAt: string }
-export interface Party { id: number; name: string; type: string; phone: string; address: string; notes?: string; openingBalance: number; balance: number; creditLimit: number; active: boolean; addresses?: string[]; points?: number; publicToken?: string }
-export interface Invoice { id: number; number: number; type: string; partyId: number | null; partyName: string; total: number; paid: number; cost: number; paymentMethod: string; paymentRef?: string; discount?: number; loyaltyEarned?: number; loyaltyRedeemed?: number; userName: string; note: string; createdAt: string }
+export interface Party { id: number; name: string; type: string; phone: string; address: string; notes?: string; openingBalance: number; balance: number; creditLimit: number; active: boolean; nextDueDate?: string; nextDueAmount?: number; addresses?: string[]; points?: number; publicToken?: string }
+export interface Invoice { id: number; number: number; type: string; partyId: number | null; partyName: string; total: number; paid: number; cost: number; paymentMethod: string; paymentRef?: string; discount?: number; loyaltyEarned?: number; loyaltyRedeemed?: number; originalInvoiceId?: number | null; userName: string; note: string; createdAt: string }
 export interface InvoiceItem { id: number; invoiceId: number; productId: number; name: string; sku: string; quantity: number; price: number; cost: number; unit: string }
 export interface CartItem { productId: number; name: string; sku: string; quantity: number; price: number; cost: number; unit: string; unitFactor?: number; unitId?: number | null }
 export interface LedgerEntry { id: number; partyId: number; invoiceId: number | null; description: string; debit: number; credit: number; createdAt: string }
@@ -35,7 +35,7 @@ export interface Settings {
   fontFamily: string; fontWeight: number; textSpacing: number; cardBackground: string; cardSize: number; bannerSize: number;
   // ميزات الإدارة الجديدة (اختيارية، لها قيم افتراضية)
   salesGoalDaily?: number; salesGoalMonthly?: number; expenseBudgets?: Record<string, number>; lockMinutes?: number; lateFeePercent?: number; terminalKey?: string; terminalKeySet?: boolean;
-  earlyDiscountPercent?: number; loyaltyEarnPer100?: number; loyaltyPointValue?: number; invoiceTerms?: string; publicBaseUrl?: string;
+  earlyDiscountPercent?: number; vipThreshold?: number; customerInactiveDays?: number; returnDays?: number; loyaltyEarnPer100?: number; loyaltyPointValue?: number; invoiceTerms?: string; publicBaseUrl?: string;
   trainingMode?: boolean; statementDay?: number; lastStatementMonth?: string;
 }
 export interface AppData { products: Product[]; parties: Party[]; invoices: Invoice[]; invoiceItems: InvoiceItem[]; ledger: LedgerEntry[]; installments: Installment[]; cashEntries: CashEntry[]; users: User[]; shifts: Shift[]; settings: Settings; currentUser: User; productUnits: ProductUnit[]; batches: Batch[]; purchaseOrders: PurchaseOrder[]; purchaseOrderItems: PurchaseOrderItem[]; quotations: Quotation[]; quotationItems: QuotationItem[]; reservations: Reservation[]; notifications: NotificationRow[]; backupRuns: BackupRun[] }
@@ -50,7 +50,7 @@ export const defaultSettings: Settings = {
   fontFamily: "cairo", fontWeight: 400, textSpacing: 0, cardBackground: "dark", cardSize: 100, bannerSize: 100,
   whatsappEnabled: false, smsEnabled: false, autoReminders: false,
   autoBackupEnabled: false,
-  salesGoalDaily: 0, salesGoalMonthly: 0, expenseBudgets: {}, lockMinutes: 0, lateFeePercent: 0, earlyDiscountPercent: 0, terminalKey: "", loyaltyEarnPer100: 0, loyaltyPointValue: 1, invoiceTerms: "", publicBaseUrl: "", trainingMode: false, statementDay: 0, lastStatementMonth: "",
+  salesGoalDaily: 0, salesGoalMonthly: 0, expenseBudgets: {}, lockMinutes: 0, lateFeePercent: 0, earlyDiscountPercent: 0, vipThreshold: 10000, customerInactiveDays: 90, returnDays: 14, terminalKey: "", loyaltyEarnPer100: 0, loyaltyPointValue: 1, invoiceTerms: "", publicBaseUrl: "", trainingMode: false, statementDay: 0, lastStatementMonth: "",
 };
 export const invoiceLabels: Record<string, string> = { sale: "فاتورة بيع", purchase: "فاتورة مشتريات", "sale-return": "مرتجع مبيعات", "purchase-return": "مرتجع مشتريات" };
 export const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);

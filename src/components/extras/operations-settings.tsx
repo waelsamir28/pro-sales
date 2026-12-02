@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Target, Lock, ShieldAlert, MessageCircle, GraduationCap, Plus } from "lucide-react";
+import { Target, Lock, ShieldAlert, MessageCircle, GraduationCap, Plus, Undo2, Crown } from "lucide-react";
 import type { Settings, AppData } from "@/lib/types";
 
 type Setter = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -20,6 +20,9 @@ export function OperationsSettings({ draft, set, data }: { draft: Settings; set:
       <label className="field"><span>هدف المبيعات الشهري (ج.م)</span><input type="number" min={0} value={draft.salesGoalMonthly || 0} onChange={e => set("salesGoalMonthly", Math.max(0, Number(e.target.value) || 0))}/></label>
       <label className="field"><span><Lock size={13}/> قفل الشاشة بعد خمول (دقيقة، 0 = بدون قفل)</span><input type="number" min={0} max={120} value={draft.lockMinutes || 0} onChange={e => set("lockMinutes", num(e.target.value, 0, 120))}/></label>
       <label className="field"><span><ShieldAlert size={13}/> غرامة تأخير القسط (% شهرياً، 0–20)</span><input type="number" min={0} max={20} step={0.5} value={draft.lateFeePercent || 0} onChange={e => set("lateFeePercent", num(e.target.value, 0, 20))}/></label>
+      <label className="field"><span><Undo2 size={13}/> مدة الإرجاع بالأيام (0 = بدون حد، وبعدها يلزم موافقة مدير)</span><input type="number" min={0} max={365} value={draft.returnDays ?? 14} onChange={e => set("returnDays", num(e.target.value, 0, 365))}/></label>
+      <label className="field"><span><Crown size={13}/> حد VIP: صافي مشتريات العميل في آخر سنة (ج.م، 0 = بدون VIP)</span><input type="number" min={0} value={draft.vipThreshold ?? 0} onChange={e => set("vipThreshold", Math.max(0, Number(e.target.value) || 0))}/></label>
+      <label className="field"><span>يعتبر العميل متوقفاً بعد (يوم بدون شراء)</span><input type="number" min={1} max={730} value={draft.customerInactiveDays ?? 90} onChange={e => set("customerInactiveDays", num(e.target.value, 1, 730))}/></label>
       <label className="field"><span><MessageCircle size={13}/> يوم إرسال كشف الحساب الشهري عبر واتساب (0 = إيقاف)</span><input type="number" min={0} max={28} value={draft.statementDay || 0} onChange={e => set("statementDay", num(e.target.value, 0, 28))}/></label>
     </div>
     <div className="budget-editor">

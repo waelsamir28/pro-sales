@@ -9,7 +9,9 @@ export interface AttendanceRow { id: number; userName: string; checkIn: string; 
 export interface RecurringRow { id: number; description: string; category: string; amount: number; dayOfMonth: number; active: boolean; lastRunMonth: string | null }
 export interface DeliveryRow { id: number; invoiceId: number; status: string; driverName: string; address: string; invoiceNumber: number; partyName: string; total: number; updatedAt: string }
 export interface LateFeeRow { id: number; installmentId: number; amount: number; months: number; createdAt: string }
-export interface ExtrasData { held: HeldInvoice[]; attendance: AttendanceRow[]; recurring: RecurringRow[]; deliveries: DeliveryRow[]; promotions: PromotionRule[]; lateFees: LateFeeRow[] }
+export type SegmentValue = "vip" | "regular" | "inactive";
+export interface SupplierDue { id: number; name: string; balance: number; nextDueDate: string; nextDueAmount: number }
+export interface ExtrasData { segments?: Record<string, SegmentValue>; supplierDues?: SupplierDue[]; held: HeldInvoice[]; attendance: AttendanceRow[]; recurring: RecurringRow[]; deliveries: DeliveryRow[]; promotions: PromotionRule[]; lateFees: LateFeeRow[] }
 export type { PricedLine };
 
 export async function fetchExtra<T>(view: string, query = ""): Promise<T> {

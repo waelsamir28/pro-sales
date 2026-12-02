@@ -4,6 +4,10 @@ const { app, BrowserWindow, dialog, shell, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const runtime = require("./runtime.cjs");
+const crypto = require("node:crypto");
+const { pipeline } = require("node:stream/promises");
+const { Readable, Transform } = require("node:stream");
+const updateCore = require("./update-core.cjs");
 // اسم المنتج صار PRO SALES، لكن بيانات العملاء الحالية في مجلد "pro-sales": نُبقي المسار كما هو حتى لا تختفي البيانات بعد التحديث
 app.setPath("userData", path.join(app.getPath("appData"), "pro-sales"));
 
@@ -60,6 +64,7 @@ async function start() {
   state.url = `http://127.0.0.1:${appPort}`;
   await runtime.waitForHttp(`${state.url}/api/health`, { isAlive: () => exitCode === null });
   createWindow(state.url);
+  startUpdateChecks();
 }
 
 ipcMain.handle("pro-sales:toggle-fullscreen", event => {
@@ -115,6 +120,86 @@ async function shutdown() {
   }
   if (state.pg) await state.pg.stop().catch(() => undefined);
 }
+
+// ---- التحديث التلقائي: فحص GitHub كل 6 ساعات، وإشعار الواجهة، وتنزيل مُتحقَّق منه ثم تشغيل المثبّت ----
+const updates = { available: null, busy: false, timer: null };
+
+function updateLog(message) {
+  try { fs.appendFileSync(path.join(logDir(), "update.log"), `${new Date().toISOString()} ${message}\n`); } catch { /* السجل اختياري */ }
+}
+
+function broadcast(channel, payload) {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload);
+}
+
+async function checkForUpdate() {
+  if (!app.isPackaged || updates.busy) return;
+  try {
+    const response = await fetch(updateCore.RELEASES_URL, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PRO-SALES-desktop" }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`GitHub ${response.status}`);
+    const release = updateCore.pickRelease(await response.json());
+    if (!release || !updateCore.isNewer(release.version, app.getVersion())) { updates.available = null; return; }
+    updates.available = release;
+    broadcast("pro-sales:update-available", { version: release.version, size: release.size });
+  } catch (error) {
+    updateLog(`check failed: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+function startUpdateChecks() {
+  if (!app.isPackaged) return;
+  setTimeout(checkForUpdate, 20000);
+  updates.timer = setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
+}
+
+async function installUpdate(event) {
+  const release = updates.available;
+  if (!release) return { ok: false, message: "لا يوجد تحديث جاهز الآن" };
+  if (updates.busy) return { ok: false, message: "التحديث قيد التنزيل بالفعل" };
+  if (!updateCore.isTrustedDownload(release.url)) return { ok: false, message: "رابط التحديث غير موثوق" };
+  updates.busy = true;
+  const sender = event.sender;
+  const target = path.join(app.getPath("temp"), `PRO-SALES-setup-${release.version}.exe`);
+  try {
+    const response = await fetch(release.url, { redirect: "follow", headers: { "User-Agent": "PRO-SALES-desktop" } });
+    if (!response.ok || !response.body) throw new Error(`تعذّر التنزيل (${response.status})`);
+    const total = Number(response.headers.get("content-length")) || release.size || 0;
+    const hash = crypto.createHash("sha256");
+    let received = 0;
+    let lastSent = 0;
+    const meter = new Transform({
+      transform(chunk, _encoding, done) {
+        received += chunk.length;
+        hash.update(chunk);
+        const now = Date.now();
+        if (now - lastSent > 250 && !sender.isDestroyed()) {
+          lastSent = now;
+          sender.send("pro-sales:update-progress", { percent: total ? Math.min(99, Math.round((received * 100) / total)) : 0, stage: "download" });
+        }
+        done(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(target));
+    if (total && received !== total) throw new Error("الملف المنزّل غير مكتمل");
+    if (release.sha256 && hash.digest("hex") !== release.sha256) throw new Error("توقيع الملف غير مطابق، أُلغي التحديث");
+    if (!sender.isDestroyed()) sender.send("pro-sales:update-progress", { percent: 100, stage: "launch" });
+    const problem = await shell.openPath(target);
+    if (problem) throw new Error(problem);
+    updateLog(`installer started for ${release.version}`);
+    setTimeout(() => app.quit(), 800);
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    updateLog(`install failed: ${message}`);
+    fs.rm(target, { force: true }, () => undefined);
+    return { ok: false, message };
+  } finally {
+    updates.busy = false;
+  }
+}
+
+ipcMain.handle("pro-sales:update-state", () => (updates.available ? { version: updates.available.version, size: updates.available.size } : null));
+ipcMain.handle("pro-sales:update-install", event => installUpdate(event));
 
 let quitting = false;
 app.on("before-quit", event => {

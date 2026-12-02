@@ -137,7 +137,7 @@ function prepare() {
 
   // 2) تطبيق Electron
   fs.mkdirSync(appDir, { recursive: true });
-  for (const file of ["main.cjs", "runtime.cjs", "preload.cjs"]) fs.copyFileSync(path.join(root, "desktop", file), path.join(appDir, file));
+  for (const file of ["main.cjs", "runtime.cjs", "preload.cjs", "update-core.cjs"]) fs.copyFileSync(path.join(root, "desktop", file), path.join(appDir, file));
   fs.mkdirSync(path.join(appDir, "assets"), { recursive: true });
   fs.copyFileSync(path.join(root, "desktop", "assets", "icon.png"), path.join(appDir, "assets", "icon.png"));
   const rootPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));

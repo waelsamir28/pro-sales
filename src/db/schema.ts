@@ -11,7 +11,7 @@ export const products = pgTable("cy_products", {
 export const parties = pgTable("cy_parties", {
   id: serial("id").primaryKey(), name: text("name").notNull(), type: text("type").notNull(), phone: text("phone").notNull().default(""),
   address: text("address").notNull().default(""), notes: text("notes").notNull().default(""), openingBalance: money("opening_balance").notNull().default(0),
-  balance: money("balance").notNull().default(0), creditLimit: money("credit_limit").notNull().default(10000), active: boolean("active").notNull().default(true),
+  balance: money("balance").notNull().default(0), creditLimit: money("credit_limit").notNull().default(10000), active: boolean("active").notNull().default(true), nextDueDate: text("next_due_date").notNull().default(""), nextDueAmount: money("next_due_amount").notNull().default(0),
   addresses: jsonb("addresses").$type<string[]>().notNull().default([]), points: integer("points").notNull().default(0), publicToken: text("public_token").notNull().default(""),
 }, t => [index("cy_parties_type_idx").on(t.type), index("cy_parties_active_idx").on(t.active)]);
 export const invoices = pgTable("cy_invoices", {
@@ -19,7 +19,7 @@ export const invoices = pgTable("cy_invoices", {
   partyId: integer("party_id").references(() => parties.id), partyName: text("party_name").notNull(),
   total: money("total").notNull(), paid: money("paid").notNull(), cost: money("cost").notNull().default(0),
   paymentMethod: text("payment_method").notNull().default("نقدي"), paymentRef: text("payment_ref").notNull().default(""), userName: text("user_name").notNull(),
-  discount: money("discount").notNull().default(0), loyaltyEarned: integer("loyalty_earned").notNull().default(0), loyaltyRedeemed: integer("loyalty_redeemed").notNull().default(0),
+  discount: money("discount").notNull().default(0), loyaltyEarned: integer("loyalty_earned").notNull().default(0), loyaltyRedeemed: integer("loyalty_redeemed").notNull().default(0), originalInvoiceId: integer("original_invoice_id"),
   note: text("note").notNull().default(""), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("cy_invoices_created_idx").on(t.createdAt), index("cy_invoices_party_idx").on(t.partyId), index("cy_invoices_type_idx").on(t.type)]);
 export const invoiceItems = pgTable("cy_invoice_items", {

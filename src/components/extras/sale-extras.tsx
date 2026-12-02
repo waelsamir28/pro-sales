@@ -56,7 +56,7 @@ export function FavoritesStrip({ products, onPick }: { products: Product[]; onPi
 }
 
 // معلومات العميل (الحد الائتماني والملاحظات) وخيارات الفاتورة (توصيل، رقم عملية الفيزا)
-export interface SaleOptions { deliveryOn: boolean; deliveryAddress: string; driverName: string; paymentRef: string; redeemPoints?: number }
+export interface SaleOptions { deliveryOn: boolean; deliveryAddress: string; driverName: string; paymentRef: string; redeemPoints?: number; originalInvoiceNumber?: string; managerUsername?: string; managerPassword?: string }
 export function SaleExtrasRow({ party, isSale, method, options, onChange }: {
   party?: Party; isSale: boolean; method: string; options: SaleOptions; onChange: (patch: Partial<SaleOptions>) => void;
 }) {
