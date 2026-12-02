@@ -82,7 +82,9 @@ jobs:
           Remove-Item $env:PRO_SALES_INSTALLER_CI_DEST -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $env:PRO_SALES_INSTALLER_SHOTS | Out-Null
           $p = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe") -PassThru -Wait
-          Get-Content (Join-Path $env:PRO_SALES_INSTALLER_SHOTS "report.json") -ErrorAction SilentlyContinue
+          $rep = Join-Path $env:PRO_SALES_INSTALLER_SHOTS "report.json"
+          Get-Content $rep -ErrorAction SilentlyContinue
+          if (Test-Path $rep) { $r = Get-Content $rep -Raw | ConvertFrom-Json; Write-Output "::notice title=installer copy::copyMs=$($r.copyMs) files=$($r.actual)" }
           if ($p.ExitCode -ne 0) { Write-Output "::error title=installer UI test::exit $($p.ExitCode)"; exit $p.ExitCode }
 
       - name: Upload installer screenshots
@@ -117,6 +119,7 @@ jobs:
           $total = [int]((Get-Date) - $start).TotalSeconds
           if (Test-Path $log) { Write-Output "--- installer log ---"; Get-Content $log }
           Write-Output "window visible: $found after ${total}s"
+          Write-Output "::notice title=installer launch::window visible=$found after ${total}s"
           Get-Process | Where-Object { $_.MainWindowTitle -eq "PRO SALES Setup" } | Stop-Process -Force -ErrorAction SilentlyContinue
           try { if (-not $p.HasExited) { $p.Kill() } } catch {}
           if (-not $found) { Write-Output "::error title=installer window::window did not appear in normal mode"; exit 1 }

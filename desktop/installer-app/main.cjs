@@ -78,20 +78,28 @@ function friendlyError(error) {
   return `حدث خطأ أثناء التثبيت: ${error?.message || error}`;
 }
 
+// ينشئ المجلدات أولاً ثم ينسخ الملفات بالتوازي (8 في نفس الوقت) لتقليل زمن التثبيت
 async function copyFiles(files, dir, emit) {
   const total = files.length;
+  for (const folder of new Set(files.map(rel => path.dirname(rel)))) {
+    await fs.promises.mkdir(path.join(dir, folder), { recursive: true });
+  }
+  let next = 0;
   let done = 0;
   let lastEmit = 0;
-  for (const rel of files) {
-    const target = path.join(dir, rel);
-    await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    await fs.promises.copyFile(path.join(PAYLOAD, rel), target);
-    done += 1;
-    if (done - lastEmit >= 20 || done === total) {
-      lastEmit = done;
-      emit({ phase: "copy", done, total, pct: Math.round((done / total) * 78) });
+  const worker = async () => {
+    while (next < total) {
+      const rel = files[next];
+      next += 1;
+      await fs.promises.copyFile(path.join(PAYLOAD, rel), path.join(dir, rel));
+      done += 1;
+      if (done - lastEmit >= 20 || done === total) {
+        lastEmit = done;
+        emit({ phase: "copy", done, total, pct: Math.round((done / total) * 78) });
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
 }
 
 function createShortcut(lnk, dir) {
@@ -134,7 +142,9 @@ async function install(opts, emit) {
     // ملفات البرنامج فقط؛ بيانات المتجر في %APPDATA%\pro-sales ولا تُمس
     fs.rmSync(dir, { recursive: true, force: true });
     await fs.promises.mkdir(dir, { recursive: true });
+    const copyStart = Date.now();
     await copyFiles(files, dir, emit);
+    const copyMs = Date.now() - copyStart;
 
     let uninstaller = "";
     if (opts.register && SELF && fs.existsSync(SELF)) {
@@ -149,7 +159,7 @@ async function install(opts, emit) {
 
     lastDir = dir;
     emit({ phase: "done", pct: 100 });
-    return { dir, files: files.length };
+    return { dir, files: files.length, copyMs };
   } finally {
     busy = false;
   }
@@ -301,6 +311,7 @@ async function runCi() {
     await shot("05-progress");
     const res = await running;
     report.dir = res.dir;
+    report.copyMs = res.copyMs;
     report.expected = listFiles(PAYLOAD).length;
     report.actual = listFiles(res.dir).length;
     report.exeBytes = fs.statSync(path.join(res.dir, APP_EXE)).size;
