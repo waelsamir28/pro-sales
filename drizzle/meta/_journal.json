@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796097765367,
+      "tag": "0000_nice_the_fury",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796099138624,
+      "tag": "0001_smooth_william_stryker",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796226133344,
+      "tag": "0002_warm_logan",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796228057614,
+      "tag": "0003_loyalty_addresses_terminal",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796233018282,
+      "tag": "0004_supplier_due_return_link",
+      "breakpoints": true
+    }
+  ]
+}

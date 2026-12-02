@@ -1,0 +1,29 @@
+/* بطاقات الرئيسية: الخلفية، الشكل المتدرّج، الحجم، وأزرار عرض الكل والتبديل السحري */
+.module-grid{zoom:var(--card-zoom,1);margin-inline:auto;justify-content:center}
+.dashboard-welcome{zoom:var(--banner-zoom,1)}
+.app-shell[data-card-bg=dark] .module-grid .module-card:not(.module-featured){background-color:#1b2b37;border-color:#2c4253;color:#e2e8f0}
+.app-shell[data-card-bg=dark] .module-grid .module-card:not(.module-featured) .module-description{color:#a7b6c4}
+.app-shell[data-card-bg=light] .module-grid .module-card:not(.module-featured){background-color:#ffffff;border-color:#d7e0e7;color:#233443}
+.app-shell[data-card-bg=light] .module-grid .module-card:not(.module-featured) .module-description{color:#4b5b6b}
+.module-grid[data-card-style=gradient] .module-card:not(.module-featured){background-image:linear-gradient(135deg,color-mix(in srgb,var(--module-color) 38%,transparent),transparent 75%)}
+.show-all-cards{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px auto 0;padding:8px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#233443;font:inherit;font-size:13px;cursor:pointer}
+.show-all-cards:focus-visible,.magic-card-button:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
+.magic-card-button{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#0f766e;cursor:pointer}
+[data-theme=dark] .show-all-cards{background:#1b2b37;border-color:#2c4253;color:#e2e8f0}
+[data-theme=dark] .magic-card-button{background:#1b2b37;border-color:#2c4253;color:#5eead4}
+
+/* شعار العلامة في الهيدر وشاشات الدخول (بدون خلفية مربعة) */
+.brand-logo-wrap{display:flex;align-items:center;gap:8px}
+.brand-logo-img{display:block;width:auto;height:55px;object-fit:contain;background:none;box-shadow:none}
+.brand.compact .brand-logo-img{height:31px}
+
+/* نافذة الترحيب العائمة بعد التفعيل */
+.activation-welcome { position: fixed; left: 22px; bottom: 22px; z-index: 950; width: min(340px, calc(100vw - 44px)); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 14px 14px 14px 12px; border-radius: 16px; background: #0f2236; color: #e2e8f0; border: 1px solid #335174; box-shadow: 0 16px 40px rgba(0, 0, 0, .4); animation: activation-welcome-in .35s ease-out both; }
+.activation-welcome p { margin: 0; font-size: 14px; line-height: 1.7; color: #e2e8f0; }
+.activation-welcome-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: #14532d; color: #bbf7d0; }
+.activation-welcome-close { border: 0; background: transparent; color: #cbd5e1; cursor: pointer; padding: 4px; border-radius: 8px; }
+.activation-welcome-close:hover { background: #243544; color: #ffffff; }
+.activation-welcome-close:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
+@keyframes activation-welcome-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .activation-welcome { animation: none; } }
+.module-grid[data-card-style=solid] .module-card:not(.module-featured){background-image:linear-gradient(160deg,color-mix(in srgb,var(--module-color) 24%,transparent),color-mix(in srgb,var(--module-color) 8%,transparent))}

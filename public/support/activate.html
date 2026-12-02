@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRO SALES | صفحة دعم التفعيل</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: Cairo, Tajawal, system-ui, sans-serif; background: #0b1b2e; color: #e2e8f0; display: grid; place-items: center; padding: 24px; }
+  main { width: min(760px, 100%); background: #13263d; border: 1px solid #24405f; border-radius: 18px; padding: 28px; box-shadow: 0 18px 60px rgba(0,0,0,.35); }
+  h1 { margin: 0 0 6px; font-size: 26px; font-weight: 800; color: #ffffff; }
+  .sub { margin: 0 0 22px; color: #a7b6c4; line-height: 1.7; }
+  label { display: block; font-weight: 700; color: #cbd5e1; margin: 16px 0 6px; }
+  input, textarea { width: 100%; background: #0b1b2e; color: #ffffff; border: 1px solid #335174; border-radius: 10px; padding: 11px 13px; font: inherit; direction: ltr; text-align: left; }
+  textarea { min-height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; }
+  input:focus, textarea:focus { outline: 2px solid #5eead4; outline-offset: 1px; }
+  .note { margin-top: 6px; font-size: 13px; color: #91a1b1; line-height: 1.6; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 11px 18px; cursor: pointer; background: #14b8a6; color: #04201d; }
+  button:hover { background: #5eead4; }
+  button.secondary { background: #243544; color: #e2e8f0; }
+  button.secondary:hover { background: #2f4658; }
+  .actions { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .error { margin-top: 16px; background: #4c1d2a; color: #ffe4e8; border: 1px solid #7f1d1d; border-radius: 10px; padding: 11px 13px; display: none; }
+  .error.show { display: block; }
+  .codes { margin-top: 24px; display: grid; gap: 14px; }
+  .code-card { border: 1px solid #335174; border-radius: 14px; padding: 16px; background: #0f2236; }
+  .code-card h2 { margin: 0 0 4px; font-size: 18px; color: #5eead4; }
+  .code-card .exp { margin: 0 0 10px; color: #cbd5e1; font-size: 14px; }
+  .code-card textarea { min-height: 84px; font-size: 12px; }
+  footer { margin-top: 22px; color: #91a1b1; font-size: 13px; text-align: center; }
+  .safe { margin-top: 18px; border-right: 4px solid #5eead4; padding: 10px 14px; background: #0f2236; border-radius: 10px; color: #cbd5e1; font-size: 14px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <h1>صفحة دعم التفعيل</h1>
+  <p class="sub">أدخل معرّف جهاز العميل ثم المفتاح الخاص، وستظهر الأكواد الثلاثة: سنة، وسنتان، ومدى الحياة.</p>
+
+  <label for="device">معرّف الجهاز (من شاشة التفعيل عند العميل)</label>
+  <input id="device" dir="ltr" autocomplete="off" spellcheck="false" placeholder="XXXXXXXX-XXXX-XXXX">
+
+  <label for="pem">المفتاح الخاص (PEM، يبدأ بـ BEGIN PRIVATE KEY)</label>
+  <textarea id="pem" autocomplete="off" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+  <div class="note">المفتاح يُقرأ داخل هذه الصفحة فقط. لا يُرسل لأي خادم، ولا يُحفظ في المتصفح، ويُمسح عند إغلاق الصفحة.</div>
+
+  <div class="actions"><button id="issue" type="button">أصدر الأكواد الثلاثة</button><button id="clear" type="button" class="secondary">مسح الحقول</button></div>
+  <div id="error" class="error" role="alert"></div>
+  <section id="codes" class="codes" aria-live="polite"></section>
+
+  <div class="safe">الكود مرتبط بمعرّف الجهاز. أرسل الكود المناسب للعميل، ويلصقه في شاشة الترخيص داخل البرنامج. مدة السنة والسنتين تُحسب من يوم الإصدار. ويحتاج المتصفح إلى دعم Ed25519 (Chrome أو Edge حديث).</div>
+  <footer>تصميم وتنفيذ م/وائل الجمال | 01222355769</footer>
+</main>
+
+<script>
+const PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEADa/N/riK5fbRhbc8jYtPbGduNGTN5Py0sC7V942qv4M=
+-----END PUBLIC KEY-----`;
+
+const PLANS = [
+  { key: "1y", label: "سنة واحدة", years: 1 },
+  { key: "2y", label: "سنتان", years: 2 },
+  { key: "lifetime", label: "مدى الحياة", years: null },
+];
+
+function toBase64Url(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function pemToBytes(pem) {
+  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  if (!body) throw new Error("المفتاح الخاص فارغ أو غير صحيح");
+  return Uint8Array.from(atob(body), c => c.charCodeAt(0));
+}
+
+function addYears(date, years) {
+  const copy = new Date(date.getTime());
+  copy.setUTCFullYear(copy.getUTCFullYear() + years);
+  return copy;
+}
+
+// يُرجع ثلاثة أكواد. يتحقق أولاً أن المفتاح الخاص يطابق المفتاح العام المضمّن، ثم يوقّع كل كود
+async function createActivationCodes({ privateKeyPem, publicKeyPem = PUBLIC_KEY_PEM, deviceId, issuedAt = new Date() }) {
+  const id = String(deviceId || "").trim().toUpperCase();
+  if (!id) throw new Error("أدخل معرّف الجهاز أولاً");
+  const encoder = new TextEncoder();
+  const privateKey = await crypto.subtle.importKey("pkcs8", pemToBytes(privateKeyPem), { name: "Ed25519" }, false, ["sign"]);
+  const publicKey = await crypto.subtle.importKey("spki", pemToBytes(publicKeyPem), { name: "Ed25519" }, true, ["verify"]);
+  const probe = encoder.encode("probe");
+  const probeSig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, probe));
+  if (!(await crypto.subtle.verify({ name: "Ed25519" }, publicKey, probeSig, probe))) throw new Error("المفتاح الخاص لا يطابق المفتاح العام المضمّن في البرنامج");
+
+  const results = [];
+  for (const plan of PLANS) {
+    const exp = plan.years ? addYears(issuedAt, plan.years).toISOString().slice(0, 10) : null;
+    const payload = toBase64Url(encoder.encode(JSON.stringify({ v: 1, id, plan: plan.key, exp })));
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, encoder.encode(payload)));
+    results.push({ plan: plan.label, expires: exp, code: `${payload}.${toBase64Url(signature)}` });
+  }
+  return results;
+}
+
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const showError = message => { $("error").textContent = message; $("error").classList.add("show"); };
+  const clearError = () => { $("error").textContent = ""; $("error").classList.remove("show"); };
+
+  function renderCodes(list) {
+    const box = $("codes");
+    box.textContent = "";
+    for (const item of list) {
+      const card = document.createElement("div");
+      card.className = "code-card";
+      const title = document.createElement("h2");
+      title.textContent = item.plan;
+      const exp = document.createElement("p");
+      exp.className = "exp";
+      exp.textContent = item.expires ? `ينتهي في ${item.expires}` : "بدون تاريخ انتهاء";
+      const area = document.createElement("textarea");
+      area.readOnly = true;
+      area.value = item.code;
+      area.addEventListener("focus", () => area.select());
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "secondary";
+      copy.textContent = "نسخ الكود";
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(item.code); copy.textContent = "تم النسخ ✓"; }
+        catch { area.select(); copy.textContent = "انسخ يدوياً (Ctrl+C)"; }
+      });
+      card.append(title, exp, area, copy);
+      box.append(card);
+    }
+  }
+
+  $("issue").addEventListener("click", async () => {
+    clearError();
+    try {
+      const codes = await createActivationCodes({ privateKeyPem: $("pem").value, deviceId: $("device").value });
+      renderCodes(codes);
+    } catch (error) {
+      $("codes").textContent = "";
+      showError(error && error.message ? error.message : "تعذّر إصدار الأكواد. تأكد من المفتاح ومن متصفحك");
+    }
+  });
+
+  $("clear").addEventListener("click", () => {
+    $("pem").value = "";
+    $("device").value = "";
+    $("codes").textContent = "";
+    clearError();
+  });
+
+  window.addEventListener("pagehide", () => { $("pem").value = ""; });
+}
+</script>
+</body>
+</html>

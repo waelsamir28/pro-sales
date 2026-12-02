@@ -1,0 +1,200 @@
+name: Desktop build (Windows)
+
+# يُشغَّل يدوياً من تبويب Actions، أو عند وسم بالشكل desktop-v* (مثلاً desktop-v1.0.0)
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # الإصدار (Release) يحتاج صلاحية الكتابة للمحتوى؛ تُمنح لهذه المهمة فقط
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare desktop bundle (Next.js standalone + PostgreSQL)
+        run: node desktop/build.mjs --prepare-only
+
+      # PostgreSQL يرفض العمل بصلاحيات المسؤول. الفحص يعمل بحساب محلي بصلاحيات مستخدم عادي (desktop/ci/standard-user-selftest.ps1)
+      - name: Self-test as a standard (non-admin) Windows user
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-selftest" -Repo "$env:GITHUB_WORKSPACE" -WritablePaths "$env:GITHUB_WORKSPACE\desktop-build\app\node_modules\@embedded-postgres"
+
+      - name: Package Windows installer and portable exe
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "electron-builder.log"
+          # --publish never: الوسم يُفعّل النشر التلقائي في electron-builder، والمطلوب هنا ملفات artifact فقط
+          npx electron-builder --config desktop/electron-builder.json --win --publish never *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log -Tail 200 -ErrorAction SilentlyContinue
+          if ($code -ne 0) {
+            $lines = Get-Content $log -Tail 60 -ErrorAction SilentlyContinue
+            $short = $lines | ForEach-Object { $t = $_ -replace "`r", ""; if ($t.Length -gt 300) { $t.Substring(0, 300) + "..." } else { $t } }
+            $tail = $short -join " | "
+            Write-Output "::error title=electron-builder failed::$tail"
+            exit $code
+          }
+
+      # المثبّت بواجهة Windows 11 (Electron): يحزم dist-desktop/win-unpacked داخله، وينتج PRO-SALES-setup-x64.exe
+      - name: Build branded installer (Electron, Windows 11 UI)
+        shell: pwsh
+        run: |
+          # الإصدار من الوسم (desktop-v1.0.26 ← 1.0.26)، وإلا من حزمة التطبيق
+          if ($env:GITHUB_REF_NAME -like "desktop-v*") { $ver = $env:GITHUB_REF_NAME -replace "^desktop-v", "" }
+          else { $ver = node -p "require('./desktop-build/app/package.json').version" }
+          node -e "const fs=require('fs');const p='desktop/installer-app/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')" $ver
+          $log = Join-Path $env:RUNNER_TEMP "installer-builder.log"
+          npx electron-builder --config desktop/installer-builder.json --win --publish never *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log -Tail 80 -ErrorAction SilentlyContinue
+          if ($code -ne 0) { Write-Output "::error title=installer build failed::electron-builder exit $code"; exit $code }
+          $built = Join-Path $env:GITHUB_WORKSPACE "dist-installer\PRO-SALES-setup-x64.exe"
+          if (-not (Test-Path $built)) { Write-Output "::error title=installer::setup exe not produced"; exit 1 }
+          Copy-Item $built (Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe") -Force
+
+      # اختبار واجهة المثبّت على Windows: يثبّت في مجلد اختبار ويلتقط لقطات لكل شاشة (لا يكتب في إعدادات المستخدم)
+      - name: Installer UI test (install to temp folder, capture screens)
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          PRO_SALES_INSTALLER_CI: "1"
+          PRO_SALES_INSTALLER_CI_DEST: "C:\\ProgramData\\pro-sales-installer-test"
+          PRO_SALES_INSTALLER_SHOTS: "${{ runner.temp }}\\installer-shots"
+        run: |
+          Remove-Item $env:PRO_SALES_INSTALLER_CI_DEST -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $env:PRO_SALES_INSTALLER_SHOTS | Out-Null
+          $p = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe") -PassThru -Wait
+          $rep = Join-Path $env:PRO_SALES_INSTALLER_SHOTS "report.json"
+          Get-Content $rep -ErrorAction SilentlyContinue
+          if (Test-Path $rep) { $r = Get-Content $rep -Raw | ConvertFrom-Json; Write-Output "::notice title=installer copy::copyMs=$($r.copyMs) files=$($r.actual)" }
+          if ($p.ExitCode -ne 0) { Write-Output "::error title=installer UI test::exit $($p.ExitCode)"; exit $p.ExitCode }
+
+      - name: Upload installer screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-screenshots
+          path: ${{ runner.temp }}/installer-shots
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # التشغيل العادي للمستخدم (بدون متغيرات الاختبار): يقيس المدة حتى ظهور النافذة، ويسجل فك الملفات المؤقتة
+      - name: Installer launch check (normal user mode)
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe"
+          $log = Join-Path $env:TEMP "pro-sales-setup.log"
+          $start = Get-Date
+          $p = Start-Process -FilePath $exe -PassThru
+          $found = $false; $logSeen = $false; $lastCount = -1
+          while (-not $found -and ((Get-Date) - $start).TotalSeconds -lt 600) {
+            Start-Sleep -Seconds 5
+            $t = [int]((Get-Date) - $start).TotalSeconds
+            if (-not $logSeen -and (Test-Path $log)) { $logSeen = $true; Write-Output "log file appeared at ${t}s" }
+            $newDirs = Get-ChildItem $env:TEMP -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -gt $start }
+            $count = 0
+            foreach ($d in $newDirs) { $count += (Get-ChildItem $d.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count }
+            if ($count -ne $lastCount) { Write-Output "t=${t}s new temp dirs=$($newDirs.Count) files=$count"; $lastCount = $count }
+            $found = [bool](Get-Process | Where-Object { $_.MainWindowTitle -eq "PRO SALES Setup" })
+          }
+          $total = [int]((Get-Date) - $start).TotalSeconds
+          if (Test-Path $log) { Write-Output "--- installer log ---"; Get-Content $log }
+          Write-Output "window visible: $found after ${total}s"
+          Write-Output "::notice title=installer launch::window visible=$found after ${total}s"
+          Get-Process | Where-Object { $_.MainWindowTitle -eq "PRO SALES Setup" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          if (-not $found) { Write-Output "::error title=installer window::window did not appear in normal mode"; exit 1 }
+
+      # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
+      - name: Self-test packaged app as a standard user
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\desktop\ci\standard-user-selftest.ps1" -Dir "C:\ProgramData\cashyou-packaged" -Repo "$env:GITHUB_WORKSPACE" -Packaged "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources" -Exe "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\PRO SALES.exe" -WritablePaths "$env:GITHUB_WORKSPACE\dist-desktop\win-unpacked\resources\app\node_modules\@embedded-postgres"
+
+      # تقرير حجم: أكبر الملفات وعددها، يظهر كـ notice في صفحة التشغيل لتحسين حجم التثبيت
+      - name: Report packaged size
+        if: always()
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path "dist-desktop\win-unpacked" -ErrorAction SilentlyContinue).Path
+          if (-not $root) { Write-Output "::notice title=size::no win-unpacked folder"; exit 0 }
+          $files = Get-ChildItem $root -Recurse -File
+          $total = ($files | Measure-Object Length -Sum).Sum
+          $lines = @("TOTAL files=$($files.Count) MB=$([math]::Round($total/1MB,1))")
+          $dirs = Get-ChildItem $root -Directory | ForEach-Object {
+            $s = (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum
+            "{0} {1}MB" -f $_.Name, [math]::Round($s/1MB,1)
+          }
+          $lines += "DIRS: " + ($dirs -join "; ")
+          $lines += ($files | Sort-Object Length -Descending | Select-Object -First 18 | ForEach-Object {
+            "{0}MB {1}" -f [math]::Round($_.Length/1MB,1), $_.FullName.Substring($root.Length)
+          })
+          # تحقق من الأيقونة: electron-builder يكتب "default Electron icon is used" إذا لم تُطبَّق أيقونتنا
+          $logPath = Join-Path $env:RUNNER_TEMP "electron-builder.log"
+          $iconLines = (Select-String -Path $logPath -Pattern "icon" -SimpleMatch -ErrorAction SilentlyContinue | ForEach-Object { $_.Line.Trim() }) -join " || "
+          $lines += "ICON: " + $iconLines
+          $text = $lines -join " | "
+          Write-Output $text
+          Write-Output ("::notice title=package size::" + ($text -replace "%","%25" -replace "`r","%0D" -replace "`n","%0A"))
+
+      - name: Upload exe artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pro-sales-windows-x64
+          path: |
+            dist-desktop/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # عند وسم desktop-v* فقط: إنشاء Release وإرفاق ملفات التثبيت والنسخة المحمولة
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PRO SALES ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist-desktop/*.exe
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload packaging log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-builder-log
+          path: ${{ runner.temp }}/electron-builder.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload self-test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-logs
+          path: |
+            C:\ProgramData\cashyou-selftest
+            C:\ProgramData\cashyou-packaged
+          if-no-files-found: ignore
+          retention-days: 7

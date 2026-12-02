@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>PRO SALES Setup</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="titlebar">
+      <div class="tb-brand"><img src="assets/logo.png" alt=""><span>PRO SALES Setup</span></div>
+      <div class="tb-buttons">
+        <button class="tb-btn" id="btn-min" type="button" aria-label="تصغير">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+        </button>
+        <button class="tb-btn tb-close" id="btn-close" type="button" aria-label="إغلاق">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <!-- شاشة البداية -->
+      <section class="page" data-page="splash1" aria-hidden="true">
+        <div class="splash-logo"><img src="assets/logo.png" alt="PRO SALES"></div>
+        <h1 class="brand-title">PRO SALES</h1>
+        <p class="brand-tag">شريك نجاحك</p>
+        <div class="loader" aria-hidden="true"></div>
+        <p class="hint">جارٍ تجهيز المثبّت…</p>
+      </section>
+
+      <!-- الشرائح التعريفية -->
+      <section class="page" data-page="welcome" aria-hidden="true">
+        <div class="slides">
+          <div class="slide on">
+            <div class="art">
+              <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+            </div>
+            <h2>إصدار الفواتير بسرعة</h2>
+            <p>نقطة بيع سريعة، وفواتير واضحة، وطباعة مباشرة لإيصالات العملاء.</p>
+          </div>
+          <div class="slide">
+            <div class="art">
+              <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>
+            </div>
+            <h2>مخزون تحت السيطرة</h2>
+            <p>تابع الأصناف والكميات والتنبيهات قبل نفاد البضاعة.</p>
+          </div>
+          <div class="slide">
+            <div class="art">
+              <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            </div>
+            <h2>تقارير تساعدك على القرار</h2>
+            <p>مؤشرات واضحة للمبيعات والمصروفات والأرباح في مكان واحد.</p>
+          </div>
+          <div class="slide">
+            <div class="art">
+              <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            </div>
+            <h2>بياناتك في أمان</h2>
+            <p>صلاحيات لكل مستخدم ونسخ احتياطي يحمي بيانات متجرك.</p>
+          </div>
+        </div>
+        <div class="dots" role="tablist" aria-label="الشرائح">
+          <button class="dot on" type="button" aria-label="الشريحة 1"></button>
+          <button class="dot" type="button" aria-label="الشريحة 2"></button>
+          <button class="dot" type="button" aria-label="الشريحة 3"></button>
+          <button class="dot" type="button" aria-label="الشريحة 4"></button>
+        </div>
+        <div class="actions center">
+          <button class="btn btn-primary btn-wide" id="slide-next" type="button">التالي</button>
+        </div>
+      </section>
+
+      <!-- اختيار المكان والخيارات -->
+      <section class="page" data-page="options" aria-hidden="true">
+        <div class="panel">
+          <h2 class="title">اختر مكان التثبيت</h2>
+          <p class="sub">سيتم تثبيت PRO SALES في المسار التالي. بيانات المتجر محفوظة في مجلد التطبيق ولن تتأثر بالتثبيت.</p>
+          <div class="card">
+            <div class="icon-box">
+              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            </div>
+            <div class="grow">
+              <div class="row-title">مجلد التثبيت</div>
+              <div class="path" id="path-text" dir="ltr"></div>
+            </div>
+            <button class="btn btn-small" id="btn-pick" type="button">تغيير</button>
+          </div>
+          <p class="note" id="existing-note" hidden>يوجد تثبيت سابق، وسيتم استبدال ملفات البرنامج بالنسخة الجديدة.</p>
+          <div class="toggle-row">
+            <span>إنشاء اختصار على سطح المكتب</span>
+            <button class="switch" id="sw-desktop" type="button" role="switch" aria-checked="true"></button>
+          </div>
+          <div class="toggle-row">
+            <span>إضافة إلى قائمة ابدأ</span>
+            <button class="switch" id="sw-startmenu" type="button" role="switch" aria-checked="true"></button>
+          </div>
+          <div class="actions">
+            <button class="btn" id="btn-back" type="button">رجوع</button>
+            <button class="btn btn-primary" id="btn-install" type="button">تثبيت</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- التقدم -->
+      <section class="page" data-page="progress" aria-hidden="true">
+        <div class="progress-wrap">
+          <div class="pct" id="pct">0%</div>
+          <div class="bar" id="bar"><div class="bar-fill"></div></div>
+          <div class="status" id="status">جارٍ التحضير…</div>
+          <div class="counter" id="counter"></div>
+          <div class="steps">
+            <div class="step" data-step="copy">
+              <span class="step-dot"></span>نسخ الملفات
+            </div>
+            <div class="step" data-step="shortcuts">
+              <span class="step-dot"></span>الاختصارات
+            </div>
+            <div class="step" data-step="register">
+              <span class="step-dot"></span>تسجيل البرنامج
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- شاشة الختام -->
+      <section class="page" data-page="splash2" aria-hidden="true">
+        <div class="splash-logo small">
+          <img src="assets/logo.png" alt="PRO SALES">
+          <span class="check-badge">
+            <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </span>
+        </div>
+        <h2 class="title center">تم التثبيت بنجاح</h2>
+        <p class="welcome">تم تفعيل PRO SALES بنجاح. شكراً لثقتك بنا، نتمنى لك تجربة ممتعة.</p>
+        <div class="actions center">
+          <button class="btn" id="btn-done" type="button">إنهاء</button>
+          <button class="btn btn-primary" id="btn-launch" type="button">تشغيل PRO SALES</button>
+        </div>
+      </section>
+
+      <!-- الخطأ -->
+      <section class="page" data-page="error" aria-hidden="true">
+        <div class="state-icon danger">
+          <svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9L2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        </div>
+        <h2 class="title center">تعذّر إكمال العملية</h2>
+        <p class="welcome" id="error-text"></p>
+        <div class="actions center">
+          <button class="btn" id="btn-err-close" type="button">إغلاق</button>
+          <button class="btn btn-primary" id="btn-retry" type="button">المحاولة مرة أخرى</button>
+        </div>
+      </section>
+
+      <!-- الإزالة -->
+      <section class="page" data-page="uninstall" aria-hidden="true">
+        <div class="state-icon danger">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+        </div>
+        <h2 class="title center">إزالة PRO SALES</h2>
+        <p class="welcome">سيتم حذف ملفات البرنامج والاختصارات. بيانات المتجر محفوظة في مجلد التطبيق ولن تُحذف.</p>
+        <div class="actions center">
+          <button class="btn" id="btn-un-cancel" type="button">إلغاء</button>
+          <button class="btn btn-primary btn-danger" id="btn-un-go" type="button">إزالة</button>
+        </div>
+      </section>
+
+      <section class="page" data-page="uninstalled" aria-hidden="true">
+        <div class="state-icon ok">
+          <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </div>
+        <h2 class="title center">تمت إزالة PRO SALES</h2>
+        <p class="welcome">شكراً لاستخدامك PRO SALES.</p>
+        <div class="actions center">
+          <button class="btn btn-primary" id="btn-un-done" type="button">إنهاء</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span dir="ltr">PRO SALES&nbsp;<span class="ver"></span></span>
+      <i class="sep">|</i>
+      <span dir="rtl">تنفيذ م / وائل الجمال</span>
+      <i class="sep">|</i>
+      <span dir="ltr">01222355769</span>
+    </footer>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

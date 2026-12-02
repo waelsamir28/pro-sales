@@ -1,22 +1,32 @@
 {
   "name": "nextjs-postgresql-template",
   "private": true,
+  "version": "1.0.31",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate --config drizzle.config.json",
+    "db:push": "drizzle-kit push --config drizzle.config.json",
+    "backup": "node scripts/backup.mjs",
+    "desktop:build": "node desktop/build.mjs",
+    "desktop:selftest": "node desktop/selftest.mjs"
   },
   "dependencies": {
     "@types/jsbarcode": "^3.11.4",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
+    "embedded-postgres": "17.12.0-beta.19",
+    "exceljs": "^4.4.0",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.84.0",
     "next": "16.4.2",
     "pg": "8.20.0",
     "playwright": "^1.65.1",
+    "qrcode": "^1.5.4",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
@@ -24,13 +34,17 @@
     "@tailwindcss/postcss": "4.1.17",
     "@types/node": "22.19.15",
     "@types/pg": "8.18.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.10",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.2",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
   }
 }

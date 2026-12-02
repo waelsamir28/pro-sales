@@ -1,0 +1,68 @@
+/* ثيمات المظهر والهيدر الداكن: كل ثيم له شريط علوي أغمق من خلفية الصفحة */
+
+/* القيم الافتراضية للهيدر (تُستبدل حسب الثيم) */
+.app-shell{--header-bg:#0c3a36;--header-line:#082b28;--header-text:#f1f7f5;--header-muted:#b6d3cc;--header-hover:rgba(255,255,255,.14);--header-field:rgba(255,255,255,.1);--header-accent:#7ee2d2}
+
+/* ألوان كل ثيم: الخلفية، الحدود، لون الهيدر، لون التمييز */
+.app-shell[data-theme=light]{--header-bg:#0c3a36;--header-line:#082b28;--header-accent:#7ee2d2}
+.app-shell[data-theme=sand]{--canvas:#f5f2eb;--border:#e9e4db;--header-bg:#4a3623;--header-line:#34251a;--header-accent:#fcd9a5}
+.app-shell[data-theme=dark]{--header-bg:#060d13;--header-line:#0b141c;--header-accent:#7ee2d2}
+.app-shell[data-theme=blue]{--canvas:#eef4fb;--border:#dce6f2;--header-bg:#0b2a5b;--header-line:#081f45;--header-accent:#93c5fd}
+.app-shell[data-theme=cyan]{--canvas:#ecf8fb;--border:#d4eaf1;--header-bg:#0b4150;--header-line:#082f3b;--header-accent:#67e8f9}
+.app-shell[data-theme=gray]{--canvas:#f1f3f5;--border:#dde1e6;--header-bg:#1e272f;--header-line:#141b22;--header-accent:#cbd5e1}
+.app-shell[data-theme=emerald]{--canvas:#eff8f3;--border:#d8ebdf;--header-bg:#053524;--header-line:#03261a;--header-accent:#6ee7b7}
+.app-shell[data-theme=violet]{--canvas:#f5f3fc;--border:#e2dcf2;--header-bg:#2a1459;--header-line:#1d0d40;--header-accent:#c4b5fd}
+
+/* الشريط العلوي */
+.app-header{background:var(--header-bg);border-bottom-color:var(--header-line)}
+.app-header .brand-words>strong{color:var(--header-text)}
+.app-header .brand-words>strong span{color:var(--header-accent)}
+.app-header .brand-words>small{color:var(--header-muted)}
+.app-header .brand-words>small i{background:var(--header-muted)}
+.app-header .brand-logo-img{background:#fff;border-radius:8px;padding:2px}
+.app-header .header-divider{background:var(--header-hover)}
+.app-header .nav-button{color:var(--header-muted)}
+.app-header .nav-button:hover,.app-header .nav-button.selected,.app-header .nav-button.active{background:var(--header-hover);color:var(--header-text)}
+.app-header .global-search{background:var(--header-field);border-color:transparent;color:var(--header-muted)}
+.app-header .global-search:hover{border-color:var(--header-hover)}
+.app-header .global-search kbd{background:transparent;border-color:var(--header-hover);color:var(--header-muted)}
+.app-header .icon-button,.app-header .fullscreen-button,.app-header .window-controls>button{color:var(--header-muted)}
+.app-header .icon-button:hover,.app-header .window-controls>button:hover{background:var(--header-hover);color:var(--header-text)}
+.app-header .window-controls>button.window-close:hover{background:#dc5151;color:#fff}
+
+/* شبكة الثيمات: 4 في الصف لأن عددها 8 */
+.theme-presets{grid-template-columns:repeat(4,1fr)}
+
+/* معاينات الثيمات الجديدة */
+.theme-blue .theme-preview{background:#e6eefb;border-color:#cfdcf0}
+.theme-blue .theme-preview i{background:#fff;border-color:#d7e2f3}
+.theme-blue .theme-preview i:first-child{background:#0b2a5b}
+.theme-cyan .theme-preview{background:#e4f5f9;border-color:#c9e6ef}
+.theme-cyan .theme-preview i{background:#fff;border-color:#d4eaf1}
+.theme-cyan .theme-preview i:first-child{background:#0b4150}
+.theme-gray .theme-preview{background:#eceff2;border-color:#d7dce2}
+.theme-gray .theme-preview i{background:#fff;border-color:#dde1e6}
+.theme-gray .theme-preview i:first-child{background:#1e272f}
+.theme-emerald .theme-preview{background:#e6f4ec;border-color:#cfe6d9}
+.theme-emerald .theme-preview i{background:#fff;border-color:#d8ebdf}
+.theme-emerald .theme-preview i:first-child{background:#053524}
+.theme-violet .theme-preview{background:#efebfa;border-color:#ddd5f1}
+.theme-violet .theme-preview i{background:#fff;border-color:#e2dcf2}
+.theme-violet .theme-preview i:first-child{background:#2a1459}
+
+/* بانر الرئيسية: حجمه يتبع حجم البانر العام في الإعدادات */
+.home-banner{zoom:var(--banner-zoom,1);display:flex;align-items:center;gap:18px;margin-bottom:22px;padding:16px 22px;border-radius:14px;color:#fff;background:linear-gradient(120deg,var(--primary-pressed) 0%,var(--primary) 70%,var(--primary-hover) 100%);box-shadow:0 8px 22px -12px var(--primary-pressed)}
+.home-banner>img{width:52px;height:48px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;flex-shrink:0}
+.home-banner>div{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.home-banner strong{font-size:17px;font-weight:800}
+.home-banner span{font-size:12px;opacity:.9}
+.home-banner .button{flex-shrink:0;white-space:nowrap}
+@media(max-width:720px){.home-banner{padding:12px 14px;gap:12px}.home-banner strong{font-size:14px}.home-banner span{font-size:10px}}
+
+/* نافذة اختيار قطعة أو دستة في شاشة البيع */
+.unit-choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.unit-choice{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 12px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit}
+.unit-choice strong{font-size:18px}
+.unit-choice span{font-size:12px;color:var(--muted)}
+.unit-choice:hover{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--surface))}
+.unit-footer{display:flex;justify-content:center;margin-top:14px}

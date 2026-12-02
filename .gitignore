@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+.env
+.env.local
+.DS_Store
+
+# نسخ سطح المكتب المولّدة
+desktop-build/
+dist-desktop/

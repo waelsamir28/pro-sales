@@ -1,0 +1,41 @@
+{
+  "appId": "com.cashyou.pos.setup",
+  "productName": "PRO SALES Setup",
+  "electronVersion": "45.5.0",
+  "asar": false,
+  "npmRebuild": false,
+  "directories": {
+    "app": "desktop/installer-app",
+    "output": "dist-installer"
+  },
+  "files": [
+    "**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "dist-desktop/win-unpacked",
+      "to": "payload"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "desktop/assets/icon.ico",
+    "signExecutable": false,
+    "requestedExecutionLevel": "asInvoker"
+  },
+  "portable": {
+    "artifactName": "PRO-SALES-setup-x64.exe"
+  },
+  "compression": "maximum",
+  "electronLanguages": [
+    "ar",
+    "en-US"
+  ]
+}

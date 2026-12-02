@@ -1,0 +1,73 @@
+/* ===== هيئة التصميم الجديدة =====
+   هذا الملف يُحمَّل آخر شيء، فيتغلب على القواعد القديمة.
+   كل شاشة لها لون خاص (--section) يظهر في شريطها العلوي وفي خط الهيدر.
+   الثيم (من themes.css) يتحكم في الخلفية والهيدر والنصوص. */
+
+/* لون الشاشة الحالية: لكل قسم شريطه الخاص */
+.app-shell{--section:var(--primary-pressed);--radius-card:14px;--radius-control:10px;--shadow-card:0 1px 2px rgba(15,23,42,.04),0 10px 26px -20px rgba(15,23,42,.35)}
+.app-shell[data-section=home]{--section:#0f5f58}
+.app-shell[data-section=sale]{--section:#0b7a6c}
+.app-shell[data-section=purchase]{--section:#2c62b5}
+.app-shell[data-section=sale-return]{--section:#b5651a}
+.app-shell[data-section=purchase-return]{--section:#b24646}
+.app-shell[data-section=inventory]{--section:#6a4fb8}
+.app-shell[data-section=customers]{--section:#1d7d89}
+.app-shell[data-section=suppliers]{--section:#3a64a0}
+.app-shell[data-section=installments]{--section:#a86d12}
+.app-shell[data-section=treasury]{--section:#2b7a5e}
+.app-shell[data-section=reports]{--section:#3d59b0}
+.app-shell[data-section=users]{--section:#7a4b98}
+.app-shell[data-section=settings]{--section:#4b6276}
+.app-shell[data-section=database]{--section:#2a7c76}
+.app-shell[data-section=orders]{--section:#7b5a2e}
+
+/* الهيدر الرئيسي: خط سفلي بلون الشاشة الحالية */
+.app-shell .app-header{box-shadow:inset 0 -3px 0 var(--section);transition:box-shadow .3s}
+
+/* الشريط العلوي لكل صفحة: بطاقة ملونة بعرض الصفحة */
+.app-shell .page-heading,
+.app-shell .invoice-page-heading{background:linear-gradient(120deg,var(--section) 0%,color-mix(in srgb,var(--section) 72%,#000) 100%);color:#fff;border-radius:var(--radius-card);padding:18px 24px;margin-bottom:22px;box-shadow:0 14px 28px -20px var(--section);border:0}
+.app-shell .page-heading h1{color:#fff;font-weight:800}
+.app-shell .page-heading p{color:rgba(255,255,255,.86)}
+.app-shell .breadcrumb{color:rgba(255,255,255,.72)}
+.app-shell .breadcrumb button{color:#fff;font-weight:700}
+.app-shell .breadcrumb svg{opacity:.7}
+.app-shell .page-title-icon,
+.app-shell .invoice-heading-title .page-title-icon{background:rgba(255,255,255,.2);color:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.app-shell .page-heading .home-back{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4);color:#fff}
+.app-shell .page-heading .home-back:hover{background:rgba(255,255,255,.26);color:#fff}
+.app-shell .invoice-page-heading .button{background:rgba(255,255,255,.95);border-color:transparent;color:var(--section)}
+.app-shell .invoice-page-heading .button:hover{background:#fff}
+.app-shell .invoice-page-heading h1,.app-shell .invoice-page-heading h2{color:#fff}
+.app-shell .invoice-page-heading p,.app-shell .invoice-page-heading small{color:rgba(255,255,255,.86)}
+
+/* الألواح والبطاقات */
+.app-shell .panel,.app-shell .settings-card{border-radius:var(--radius-card);border-color:color-mix(in srgb,var(--border) 85%,transparent);box-shadow:var(--shadow-card)}
+.app-shell .panel-heading{padding-top:18px}
+.app-shell .panel-heading h3{font-weight:800;color:var(--text)}
+.app-shell .settings-card-heading>span{background:color-mix(in srgb,var(--section) 13%,var(--surface));color:var(--section)}
+
+/* الجداول: رأس ملوّن خفيف بلون الشاشة */
+.app-shell .data-table thead,.app-shell .recent-table thead{background:color-mix(in srgb,var(--section) 9%,var(--surface));border-top:0;border-bottom:1px solid color-mix(in srgb,var(--section) 22%,var(--border))}
+.app-shell .data-table th,.app-shell .recent-table th{color:var(--text);font-weight:800}
+.app-shell .data-table tbody tr:hover,.app-shell .recent-table tbody tr:hover{background:color-mix(in srgb,var(--section) 5%,transparent)}
+
+/* الأزرار: حواف أنعم ووزن أوضح */
+.app-shell .button{border-radius:var(--radius-control);font-weight:700;transition:background .2s,border-color .2s,color .2s,transform .1s}
+.app-shell .button-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.app-shell .button-primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.app-shell .button-white:hover{border-color:var(--section);color:var(--section)}
+
+/* النوافذ: شريط علوي ملوّن بلون الشاشة */
+.app-shell .modal{border-top:4px solid var(--section);border-radius:var(--radius-card);box-shadow:0 24px 60px -20px rgba(15,23,42,.45)}
+.app-shell .modal-heading h2{font-weight:800}
+
+/* شريط الحالة السفلي: بلون الهيدر */
+.app-shell .status-footer{background:var(--header-bg);color:var(--header-muted)}
+
+/* الخلفية: تدرّج ناعم بلون الشاشة */
+.app-shell{background:radial-gradient(1200px 500px at 100% -10%,color-mix(in srgb,var(--section) 9%,transparent),transparent 60%),var(--canvas)}
+.app-shell[data-theme=dark]{background:radial-gradient(1200px 500px at 100% -10%,color-mix(in srgb,var(--section) 22%,transparent),transparent 60%),var(--canvas)}
+
+/* بطاقات الإحصاء: حواف أنعم */
+.app-shell .stat-card{border-radius:var(--radius-card)}

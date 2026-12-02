@@ -1,0 +1,50 @@
+{
+  "appId": "com.cashyou.pos",
+  "productName": "PRO SALES",
+  "electronVersion": "45.5.0",
+  "asar": false,
+  "npmRebuild": false,
+  "directories": {
+    "app": "desktop-build/app",
+    "output": "dist-desktop"
+  },
+  "files": [
+    "**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "desktop-build",
+      "to": ".",
+      "filter": [
+        "server/**/*"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "dir",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "desktop/assets/icon.ico",
+    "signExecutable": false
+  },
+  "portable": {
+    "artifactName": "PRO-SALES-portable-${arch}.exe"
+  },
+  "artifactName": "PRO-SALES-setup-${arch}.${ext}",
+  "compression": "maximum",
+  "electronLanguages": [
+    "ar",
+    "en-US"
+  ]
+}
