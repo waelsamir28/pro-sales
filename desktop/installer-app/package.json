@@ -1,7 +1,7 @@
 {
   "name": "pro-sales-setup",
   "productName": "PRO SALES Setup",
-  "version": "1.0.27",
+  "version": "1.0.28",
   "private": true,
   "description": "مثبّت PRO SALES بواجهة Windows 11",
   "main": "main.cjs"

@@ -3,7 +3,19 @@
 // الوضع الافتراضي: تثبيت. الوضع --uninstall: إزالة. متغيرات CI: تشغيل آلي يلتقط لقطات شاشة للتحقق.
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+
+// سجل تشخيص يُكتب في مجلد Temp (pro-sales-setup.log) لمعرفة سبب عدم ظهور النافذة
+const LOG_FILE = path.join(os.tmpdir(), "pro-sales-setup.log");
+function log(message) {
+  try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${message}\n`); } catch { /* السجل اختياري */ }
+}
+process.on("uncaughtException", error => log(`uncaught: ${error?.stack || error}`));
+process.on("unhandledRejection", error => log(`rejection: ${error?.stack || error}`));
+log(`start pid=${process.pid} mode=${process.argv.includes("--uninstall") ? "uninstall" : "install"} ci=${process.env.PRO_SALES_INSTALLER_CI || ""}`);
+// واجهة بسيطة لا تحتاج تسريع الرسوم؛ يمنع اختفاء النافذة على بعض تعريفات الشاشة
+app.disableHardwareAcceleration();
 const { spawn, spawnSync } = require("node:child_process");
 
 const APP_NAME = "PRO SALES";
@@ -239,7 +251,10 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  win.webContents.on("did-fail-load", (_e, code, desc) => log(`did-fail-load ${code} ${desc}`));
+  win.webContents.on("render-process-gone", (_e, details) => log(`render-process-gone ${details.reason}`));
   win.once("ready-to-show", () => {
+    log("ready-to-show");
     win.show();
     win.focus();
   });
@@ -250,6 +265,7 @@ function createWindow() {
   win.on("closed", () => {
     win = null;
   });
+  log(`window created payload=${fs.existsSync(PAYLOAD)}`);
   win.loadFile(path.join(__dirname, "index.html"));
 }
 

@@ -94,6 +94,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # التشغيل العادي للمستخدم (بدون متغيرات الاختبار): يجب أن تظهر نافذة "PRO SALES Setup" خلال 40 ثانية
+      - name: Installer launch check (normal user mode)
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe"
+          $p = Start-Process -FilePath $exe -PassThru
+          $found = $false
+          for ($i = 0; $i -lt 40 -and -not $found; $i++) {
+            Start-Sleep -Seconds 1
+            $found = [bool](Get-Process | Where-Object { $_.MainWindowTitle -eq "PRO SALES Setup" })
+          }
+          $log = Join-Path $env:TEMP "pro-sales-setup.log"
+          if (Test-Path $log) { Write-Output "--- installer log ---"; Get-Content $log }
+          Write-Output "window visible: $found"
+          Get-Process | Where-Object { $_.MainWindowTitle -eq "PRO SALES Setup" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          try { if (-not $p.HasExited) { $p.Kill() } } catch {}
+          if (-not $found) { Write-Output "::error title=installer window::window did not appear in normal mode"; exit 1 }
+
       # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
       - name: Self-test packaged app as a standard user
         timeout-minutes: 25
