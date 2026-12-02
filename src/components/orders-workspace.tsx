@@ -1,4 +1,5 @@
 "use client";
+import { DeliveriesTab } from "./extras/deliveries";
 import { useMemo, useState } from "react";
 import { ClipboardList, Plus, PackageCheck, XCircle, ArrowRightCircle, Bookmark, CalendarClock, Ruler, MessageSquare, Send, Bell, Database, Download } from "lucide-react";
 import { useApp } from "./app-context";
@@ -6,10 +7,10 @@ import { PageHeading, EmptyState, downloadCSV, money } from "./ui";
 import { dateLabel } from "@/lib/types";
 import { daysUntilExpiry } from "@/lib/batches";
 
-type Tab = "orders" | "quotes" | "reservations" | "batches" | "units" | "notifications";
+type Tab = "orders" | "quotes" | "reservations" | "batches" | "units" | "notifications" | "delivery";
 const tabs: { id: Tab; label: string }[] = [
   { id: "orders", label: "أوامر الشراء" }, { id: "quotes", label: "عروض الأسعار" }, { id: "reservations", label: "الحجوزات" },
-  { id: "batches", label: "التشغيلات والصلاحية" }, { id: "units", label: "وحدات القياس" }, { id: "notifications", label: "واتساب / SMS" },
+  { id: "batches", label: "التشغيلات والصلاحية" }, { id: "units", label: "وحدات القياس" }, { id: "notifications", label: "واتساب / SMS" }, { id: "delivery", label: "التوصيل" },
 ];
 const statusLabel: Record<string, string> = { draft: "مسودة", received: "مستلم", cancelled: "ملغى", sent: "مُرسل", converted: "تم تحويله لفاتورة", active: "نشط", released: "أُلغي", fulfilled: "تم تنفيذه", expired: "منتهٍ", queued: "في الانتظار", failed: "فشل", skipped: "متخطى" };
 
@@ -17,7 +18,7 @@ export default function OrdersWorkspace() {
   const { data, navigate, openModal, perform, pending } = useApp();
   const [tab, setTab] = useState<Tab>("orders");
   const productName = (id: number) => data.products.find(p => p.id === id)?.name || "—";
-  const counts: Record<Tab, number> = { orders: data.purchaseOrders.filter(o => o.status === "draft").length, quotes: data.quotations.filter(q => q.status === "draft").length, reservations: data.reservations.filter(r => r.status === "active").length, batches: data.batches.filter(b => b.quantity > 0).length, units: data.productUnits.length, notifications: data.notifications.filter(n => n.status === "queued" || n.status === "failed").length };
+  const counts: Record<Tab, number> = { delivery: 0, orders: data.purchaseOrders.filter(o => o.status === "draft").length, quotes: data.quotations.filter(q => q.status === "draft").length, reservations: data.reservations.filter(r => r.status === "active").length, batches: data.batches.filter(b => b.quantity > 0).length, units: data.productUnits.length, notifications: data.notifications.filter(n => n.status === "queued" || n.status === "failed").length };
 
   return <main className="management-page orders-page screen-enter">
     <PageHeading title="أوامر الشراء والعروض" description="أوامر شراء، عروض أسعار، حجوزات، وصلاحية التشغيلات — في مكان واحد" icon={ClipboardList} onHome={() => navigate("home")}>
@@ -57,7 +58,7 @@ export default function OrdersWorkspace() {
       </tbody></table></div>}
     </section>}
 
-    {tab === "batches" && <BatchesTab />}
+    {tab === "batches" && <BatchesTab />}{tab === "delivery" && <DeliveriesTab />}
 
     {tab === "units" && <section className="panel orders-panel">
       <p className="backup-note">عرّف وحدات أكبر (كرتونة، علبة...) مع معامل التحويل للوحدة الأساسية. المخزون يُخزَّن دائماً بالوحدة الأساسية.</p>

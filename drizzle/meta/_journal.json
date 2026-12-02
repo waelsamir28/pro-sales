@@ -15,6 +15,13 @@
       "when": 1796099138624,
       "tag": "0001_smooth_william_stryker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796226133344,
+      "tag": "0002_warm_logan",
+      "breakpoints": true
     }
   ]
 }

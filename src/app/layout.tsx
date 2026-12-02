@@ -8,5 +8,6 @@ import "./features.css";
 import "./operations.css";
 import "./themes.css";
 import "./design.css";
+import "./extras.css";
 export const metadata: Metadata = { title: "PRO SALES | شريك نجاحك", description: "مساحة عمل عربية ذكية للمبيعات والمخزون والحسابات. كل أعمالك، في مكان واحد.", applicationName: "PRO SALES", icons: { icon: "/icon.svg" } };
 export default function RootLayout({ children }: { children: ReactNode }) { return <html lang="ar" dir="rtl"><body>{children}</body></html>; }
