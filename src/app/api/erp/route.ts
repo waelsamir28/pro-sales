@@ -6,7 +6,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { createSession, getCurrentUser, hashPassword, hashPin, hashToken, publicUser, verifyPassword, verifyPin } from "@/lib/auth";
-import { defaultSettings, round } from "@/lib/types";
+import { defaultSettings, round, themeIds } from "@/lib/types";
 import { validatePasswordStrength, validatePin } from "@/lib/password";
 import { attemptKey, clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
 import { licenseLocked, verifyActivationCode } from "@/lib/license";
@@ -662,7 +662,7 @@ export async function POST(request: NextRequest) {
       else { if (open) throw new InputError("يجب إغلاق الوردية الحالية أولاً"); await db.insert(s.shifts).values({ userName: user.name, opening: num(b.amount) }); }
     } else if (action === "saveSettings") {
       const [config] = await db.select().from(s.settings).where(eq(s.settings.id, 1)); const value = { ...defaultSettings, ...config?.data, ...b.settings };
-      if (!/^#[0-9a-f]{6}$/i.test(value.primary) || !["light", "dark", "sand"].includes(value.theme)) throw new InputError("إعدادات المظهر غير صحيحة");
+      if (!/^#[0-9a-f]{6}$/i.test(value.primary) || !(themeIds as readonly string[]).includes(value.theme)) throw new InputError("إعدادات المظهر غير صحيحة");
       if (typeof value.storeName !== "string" || !value.storeName.trim()) throw new InputError("أدخل اسم المتجر");
       value.fontScale = Math.min(1.2, Math.max(.85, Number(value.fontScale) || 1)); value.menuOpacity = Math.min(100, Math.max(60, Number(value.menuOpacity) || 100));
       value.boxHeight = Math.min(120, Math.max(65, Number(value.boxHeight) || 82)); value.boxWidth = Math.min(130, Math.max(70, Number(value.boxWidth) || 100));

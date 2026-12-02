@@ -35,6 +35,7 @@ export interface Settings {
   fontFamily: string; fontWeight: number; textSpacing: number; cardBackground: string; cardSize: number; bannerSize: number;
 }
 export interface AppData { products: Product[]; parties: Party[]; invoices: Invoice[]; invoiceItems: InvoiceItem[]; ledger: LedgerEntry[]; installments: Installment[]; cashEntries: CashEntry[]; users: User[]; shifts: Shift[]; settings: Settings; currentUser: User; productUnits: ProductUnit[]; batches: Batch[]; purchaseOrders: PurchaseOrder[]; purchaseOrderItems: PurchaseOrderItem[]; quotations: Quotation[]; quotationItems: QuotationItem[]; reservations: Reservation[]; notifications: NotificationRow[]; backupRuns: BackupRun[] }
+export const themeIds = ["light", "sand", "dark", "blue", "cyan", "gray", "emerald", "violet"] as const;
 export const defaultSettings: Settings = {
   storeName: "متجر الخير", phone: "01222355769", address: "القاهرة، جمهورية مصر العربية", taxNumber: "", crNumber: "", logo: "", theme: "light", primary: "#0f766e", hover: "#115e59", pressed: "#134e4a", textColor: "#233443", fontScale: 1,
   loginEnabled: false, sound: true, receiptTemplate: "thermal", menuBackground: "#ffffff", menuText: "#334155", menuOpacity: 100, hiddenModules: [], moduleOrder: [], displayPromos: "",
