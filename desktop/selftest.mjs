@@ -21,6 +21,8 @@ const dataRoot = process.argv[2] || process.env.CASHYOU_SELFTEST_DIR || fs.mkdte
 fs.mkdirSync(dataRoot, { recursive: true });
 const logDir = path.join(dataRoot, "logs");
 const results = [];
+const EXPECTED_TABLES = 30;
+const EXPECTED_MIGRATIONS = fs.readdirSync(path.join(root, "drizzle")).filter(file => file.endsWith(".sql")).length;
 const check = (name, ok, extra = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
 
 // رسالة الخطأ تُعرض كـ annotation في GitHub Actions (قابلة للقراءة عبر API) مع آخر أسطر السجلات
@@ -67,8 +69,10 @@ try {
   check("database encoding is UTF8", enc.rows[0].enc === "UTF8", `enc=${enc.rows[0].enc}`);
   check("arabic text round-trips", arabic.rows[0].t === "كاش يو");
   await client.end();
-  check("all tables created (22 + import runs)", tables.rows[0].n === 23, `tables=${tables.rows[0].n}`);
-  check("both migrations recorded", applied.rows[0].n === 2, `applied=${applied.rows[0].n}`);
+  // عدد الجداول يتغيّر مع كل ترحيل جديد: حدّثه مع الجداول الجديدة (30 بعد الترحيل 0004)
+  check("all tables created (30)", tables.rows[0].n === EXPECTED_TABLES, `tables=${tables.rows[0].n}`);
+  // عدد الترحيلات المسجّلة = عدد ملفات drizzle/*.sql في المستودع (لا قيمة ثابتة حتى لا تنكسر مع كل ترحيل)
+  check("all migrations recorded", applied.rows[0].n === EXPECTED_MIGRATIONS, `applied=${applied.rows[0].n} expected=${EXPECTED_MIGRATIONS}`);
 
   // أول تشغيل: إنشاء المدير قبل الدخول (لا مستخدمون افتراضيون)
   await fetch(`${base}/api/erp`, {
