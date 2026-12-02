@@ -94,6 +94,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # معاينة مؤقتة: في التشغيل اليدوي فقط تُنشر لقطات المثبّت على الفرع لمراجعتها (تُحذف بعد المراجعة)
+      - name: Publish installer previews (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && always()
+        shell: bash
+        run: |
+          mkdir -p installer-preview
+          cp "$RUNNER_TEMP"/installer-shots/* installer-preview/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f installer-preview
+          if git diff --cached --quiet; then echo "no previews"; exit 0; fi
+          git commit -q -m "CI: installer preview screenshots (temporary)"
+          git push -q origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
+
       # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
       - name: Self-test packaged app as a standard user
         timeout-minutes: 25
