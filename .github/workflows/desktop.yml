@@ -53,24 +53,46 @@ jobs:
             exit $code
           }
 
-      # المثبّت المخصّص (Windows 11، داكن، بخط Cairo، شرائح، شاشة بداية) يُبنى بـ NSIS مباشرة
-      - name: Install NSIS compiler
-        shell: pwsh
-        run: choco install nsis -y --no-progress --limit-output
-
-      - name: Build branded installer (NSIS)
+      # المثبّت بواجهة Windows 11 (Electron): يحزم dist-desktop/win-unpacked داخله، وينتج PRO-SALES-setup-x64.exe
+      - name: Build branded installer (Electron, Windows 11 UI)
         shell: pwsh
         run: |
-          $nsis = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
-          if (-not (Test-Path $nsis)) { $nsis = Join-Path $env:ProgramFiles "NSIS\makensis.exe" }
-          $src = Join-Path $env:GITHUB_WORKSPACE "dist-desktop\win-unpacked"
-          $out = Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe"
-          # الإصدار من الوسم (desktop-v1.0.25 ← 1.0.25)، وإلا من حزمة التطبيق
+          # الإصدار من الوسم (desktop-v1.0.26 ← 1.0.26)، وإلا من حزمة التطبيق
           if ($env:GITHUB_REF_NAME -like "desktop-v*") { $ver = $env:GITHUB_REF_NAME -replace "^desktop-v", "" }
           else { $ver = node -p "require('./desktop-build/app/package.json').version" }
-          & $nsis "/DSRCDIR=$src" "/DOUTFILE=$out" "/DAPPVERSION=$ver" "desktop\installer\pro-sales.nsi"
-          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=NSIS failed::makensis exit $LASTEXITCODE"; exit $LASTEXITCODE }
-          if (-not (Test-Path $out)) { Write-Output "::error title=NSIS::setup exe not produced"; exit 1 }
+          node -e "const fs=require('fs');const p='desktop/installer-app/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')" $ver
+          $log = Join-Path $env:RUNNER_TEMP "installer-builder.log"
+          npx electron-builder --config desktop/installer-builder.json --win --publish never *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log -Tail 80 -ErrorAction SilentlyContinue
+          if ($code -ne 0) { Write-Output "::error title=installer build failed::electron-builder exit $code"; exit $code }
+          $built = Join-Path $env:GITHUB_WORKSPACE "dist-installer\PRO-SALES-setup-x64.exe"
+          if (-not (Test-Path $built)) { Write-Output "::error title=installer::setup exe not produced"; exit 1 }
+          Copy-Item $built (Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe") -Force
+
+      # اختبار واجهة المثبّت على Windows: يثبّت في مجلد اختبار ويلتقط لقطات لكل شاشة (لا يكتب في إعدادات المستخدم)
+      - name: Installer UI test (install to temp folder, capture screens)
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          PRO_SALES_INSTALLER_CI: "1"
+          PRO_SALES_INSTALLER_CI_DEST: "C:\\ProgramData\\pro-sales-installer-test"
+          PRO_SALES_INSTALLER_SHOTS: "${{ runner.temp }}\\installer-shots"
+        run: |
+          Remove-Item $env:PRO_SALES_INSTALLER_CI_DEST -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $env:PRO_SALES_INSTALLER_SHOTS | Out-Null
+          $p = Start-Process -FilePath (Join-Path $env:GITHUB_WORKSPACE "dist-desktop\PRO-SALES-setup-x64.exe") -PassThru -Wait
+          Get-Content (Join-Path $env:PRO_SALES_INSTALLER_SHOTS "report.json") -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Output "::error title=installer UI test::exit $($p.ExitCode)"; exit $p.ExitCode }
+
+      - name: Upload installer screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-screenshots
+          path: ${{ runner.temp }}/installer-shots
+          if-no-files-found: ignore
+          retention-days: 14
 
       # الفحص نفسه على النسخة المحزومة: pro-sales.exe بوضع ELECTRON_RUN_AS_NODE، كما يعمل عند المستخدم
       - name: Self-test packaged app as a standard user
