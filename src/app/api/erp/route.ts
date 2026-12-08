@@ -7,10 +7,11 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { createSession, getCurrentUser, hashPassword, hashPin, hashToken, publicUser, verifyPassword, verifyPin } from "@/lib/auth";
-import { defaultSettings, round, themeIds } from "@/lib/types";
+import { defaultSettings, round, SUPPORT_SETTING_KEYS, themeIds } from "@/lib/types";
 import { validatePasswordStrength, validatePin } from "@/lib/password";
 import { attemptKey, clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
-import { licenseLocked, verifyActivationCode } from "@/lib/license";
+import { licenseLocked, verifyActivationCode, verifySupportCode } from "@/lib/license";
+import { wipeAllData } from "@/lib/wipe";
 import { toBaseQuantity, validateUnit } from "@/lib/units";
 import { allocateFEFO, daysUntilExpiry } from "@/lib/batches";
 import { generateSchedule } from "@/lib/installments";
@@ -23,11 +24,16 @@ import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
 import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
 import { runBackupDrill } from "@/lib/backup-drill";
 import { fontIds } from "@/lib/appearance";
-import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, managerApproves, parseAddresses, returnCheck, runExtraAction, trainingOn } from "@/lib/erp-extras";
+import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, canSeeCosts, extrasGet, historyStartDate, managerApproves, parseAddresses, returnCheck, runExtraAction, trainingOn } from "@/lib/erp-extras";
 import { returnWithinPolicy } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 import { InputError } from "@/lib/input-error";
+
+// التحقق من كود الدعم الفني المرسل مع الطلب (الكود مربوط بمعرّف الجهاز المرسل)
+function verifySupportAccess(body: Record<string, unknown>, message: string) {
+  try { verifySupportCode(String(body.supportCode || body.code || ""), String(body.installation || ""), new Date()); } catch { throw new InputError(message, 403); }
+}
 import { activeRule, promoLineTotal } from "@/lib/promotions";
 function text(value: unknown, label: string, required = true) { const result = typeof value === "string" ? value.trim().slice(0, 500) : ""; if (required && !result) throw new InputError(`يرجى إدخال ${label}`); return result; }
 function num(value: unknown, label = "قيمة صحيحة", min = 0) { const result = Number(value); if (!Number.isFinite(result) || result < min || result > 1e11) throw new InputError(`يرجى إدخال ${label} (الحد الأدنى ${min})`); return round(result); }
@@ -36,10 +42,12 @@ function fail(error: unknown) { console.error("PRO SALES API:", error instanceof
 function clientIp(request: NextRequest) { return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"; }
 
 async function bootstrap(user: typeof s.users.$inferSelect) {
-  const [products, parties, invoices, invoiceItems, ledger, installments, cashEntries, users, shifts, config, productUnits, batches, purchaseOrders, purchaseOrderItems, quotations, quotationItems, reservations, notifications, backupRuns] = await Promise.all([
+  // الفواتير الحديثة وغير المسددة فقط (بنودها معها)، والباقي يُطلب عند الحاجة (view=history)
+  const recentInvoices = or(gte(s.invoices.createdAt, historyStartDate()), sql`${s.invoices.total} > ${s.invoices.paid}`);
+  const [products, parties, invoices, invoiceItems, installments, cashEntries, users, shifts, config, productUnits, batches, purchaseOrders, purchaseOrderItems, quotations, quotationItems, reservations, notifications, backupRuns] = await Promise.all([
     db.select().from(s.products).where(eq(s.products.active, true)).orderBy(s.products.id),
     db.select().from(s.parties).where(eq(s.parties.active, true)).orderBy(s.parties.id),
-    db.select().from(s.invoices).orderBy(desc(s.invoices.createdAt)), db.select().from(s.invoiceItems), db.select().from(s.ledger).orderBy(s.ledger.createdAt, s.ledger.id),
+    db.select().from(s.invoices).where(recentInvoices).orderBy(desc(s.invoices.createdAt)), db.select().from(s.invoiceItems).where(inArray(s.invoiceItems.invoiceId, db.select({ id: s.invoices.id }).from(s.invoices).where(recentInvoices))),
     db.select().from(s.installments).orderBy(s.installments.dueDate), db.select().from(s.cashEntries).orderBy(desc(s.cashEntries.createdAt)), db.select().from(s.users),
     db.select().from(s.shifts).orderBy(desc(s.shifts.openedAt)), db.select().from(s.settings).where(eq(s.settings.id, 1)),
     db.select().from(s.productUnits).orderBy(s.productUnits.id), db.select().from(s.batches).orderBy(s.batches.expiryDate),
@@ -53,20 +61,23 @@ async function bootstrap(user: typeof s.users.$inferSelect) {
   const visibleInvoices = financial ? invoices : invoices.filter(i => i.userName === user.name && user.permissions.includes(i.type));
   const visibleParties = financial ? parties : parties.filter(p => user.permissions.includes(p.type === "customer" ? "customers" : "suppliers"));
   const invoiceIds = new Set(visibleInvoices.map(i => i.id)); const partyIds = new Set(visibleParties.map(p => p.id));
-  const canSeeCosts = financial || user.permissions.includes("inventory") || user.permissions.includes("purchase");
+  const costs = canSeeCosts(user);
+  const [lastInvoice] = await db.select({ max: sql<number>`coalesce(max(${s.invoices.number}), 5000)` }).from(s.invoices);
   const canPurchase = financial || user.permissions.includes("purchase");
   const canSell = financial || user.permissions.includes("sale");
   return {
-    products: canSeeCosts ? products : products.map(p => ({ ...p, cost: 0, wholesalePrice: 0 })),
+    products: costs ? products : products.map(p => ({ ...p, cost: 0, wholesalePrice: 0 })),
     parties: visibleParties, invoices: visibleInvoices,
-    invoiceItems: financial ? invoiceItems : invoiceItems.filter(i => invoiceIds.has(i.invoiceId)).map(i => ({ ...i, cost: canSeeCosts ? i.cost : 0 })),
-    ledger: financial ? ledger : ledger.filter(e => partyIds.has(e.partyId)),
+    invoiceItems: financial ? invoiceItems : invoiceItems.filter(i => invoiceIds.has(i.invoiceId)).map(i => ({ ...i, cost: costs ? i.cost : 0 })),
+    ledger: [],
+    historyFrom: historyStartDate().toISOString().slice(0, 10),
+    lastInvoiceNumber: Number(lastInvoice.max),
     installments: financial || user.permissions.includes("installments") ? installments : [],
     cashEntries: financial || user.permissions.includes("treasury") ? cashEntries : [],
     users: user.role === "admin" ? users.map(publicUser) : [publicUser(user)],
     shifts: financial || user.permissions.includes("treasury") ? shifts : [],
     settings: { ...defaultSettings, ...config[0]?.data, terminalKey: "", terminalKeySet: Boolean(config[0]?.data?.terminalKey) }, currentUser: publicUser(user),
-    productUnits: productUnits.map(u => ({ ...u, price: canSeeCosts ? u.price : null })),
+    productUnits: productUnits.map(u => ({ ...u, price: costs ? u.price : null })),
     batches,
     purchaseOrders: canPurchase ? purchaseOrders : [], purchaseOrderItems: canPurchase ? purchaseOrderItems : [],
     quotations: canSell ? quotations : [], quotationItems: canSell ? quotationItems : [],
@@ -89,7 +100,7 @@ export async function GET(request: NextRequest) {
     const view = request.nextUrl.searchParams.get("view") || "";
     const params = request.nextUrl.searchParams;
     if (view === "returnCheck") return NextResponse.json(await returnCheck(params.get("number"), new Date()));
-    if (["extras", "deadStock", "supplierPrices", "archive"].includes(view)) return NextResponse.json(await extrasGet(view, user, params));
+    if (["extras", "deadStock", "supplierPrices", "archive", "history", "invoiceItems", "ledger", "invoiceSearch"].includes(view)) return NextResponse.json(await extrasGet(view, user, params));
     // اقتراح 4: النسخة الاحتياطية (عادية أو مشفرة)
     if (view === "backup") {
       if (user.role !== "admin") throw new InputError("هذه العملية متاحة لمدير النظام فقط", 403);
@@ -391,7 +402,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === "logout") { const store = await cookies(); const token = store.get("cashyou_session")?.value; if (token) await db.delete(s.sessions).where(eq(s.sessions.tokenHash, hashToken(token))); store.delete("cashyou_session"); return NextResponse.json({ ok: true }); }
     const user = await getCurrentUser(); if (!user) throw new InputError("يرجى تسجيل الدخول", 401);
-    const adminActions = ["saveSettings", "saveUser", "deleteUser", "restore", "activate", "processNotifications", "createBackup"];
+    const adminActions = ["saveSettings", "saveUser", "deleteUser", "restore", "activate", "processNotifications", "createBackup", "supportCheck", "wipeData"];
     if (adminActions.includes(action) && user.role !== "admin") throw new InputError("هذه العملية متاحة لمدير النظام فقط", 403);
     const required: Record<string, string> = { ...EXTRA_PERMISSIONS, saveProduct: "inventory", deleteProduct: "inventory", stocktake: "inventory", saveExpense: "treasury", shift: "treasury", collectInstallment: "installments", createPlan: "installments", saveProductUnit: "inventory", deleteProductUnit: "inventory", saveBatch: "inventory", deleteBatch: "inventory", savePurchaseOrder: "purchase", receivePurchaseOrder: "purchase", cancelPurchaseOrder: "purchase", saveQuotation: "sale", convertQuotation: "sale", cancelQuotation: "sale", createReservation: "sale", releaseReservation: "sale", fulfillReservation: "sale", stocktakeSession: "inventory", restoreProduct: "inventory", importProductsPreview: "inventory", importProductsCommit: "inventory", importUndo: "inventory" };
     if (user.role !== "admin" && required[action] && !user.permissions.includes(required[action]) && !(user.role === "accountant" && ["treasury", "installments", "customers"].includes(required[action]))) throw new InputError("لا تملك الصلاحية لإجراء هذه العملية", 403);
@@ -718,6 +729,8 @@ export async function POST(request: NextRequest) {
       value.textSpacing = Math.min(5, Math.max(0, Math.round(Number(value.textSpacing) || 0))); value.cardBackground = ["dark", "light"].includes(value.cardBackground) ? value.cardBackground : "dark";
       value.cardSize = Math.min(130, Math.max(80, Number(value.cardSize) || 100)); value.bannerSize = Math.min(140, Math.max(70, Number(value.bannerSize) || 100));
       value.license = config?.data.license || "";
+      // حقول الترخيص يكتبها التفعيل بالتوقيع فقط. saveSettings لا يغيّرها (منع تمديد الاشتراك يدوياً)
+      for (const key of ["licenseExpires", "licenseDevice", "licenseActivatedAt"]) (value as Record<string, unknown>)[key] = (config?.data as Record<string, unknown> | undefined)?.[key] ?? "";
       value.lockMinutes = Math.min(120, Math.max(0, Math.round(Number(value.lockMinutes) || 0))); value.lateFeePercent = Math.min(20, Math.max(0, Number(value.lateFeePercent) || 0));
       value.salesGoalDaily = Math.max(0, Number(value.salesGoalDaily) || 0); value.salesGoalMonthly = Math.max(0, Number(value.salesGoalMonthly) || 0); value.statementDay = Math.min(28, Math.max(0, Math.round(Number(value.statementDay) || 0))); value.trainingMode = value.trainingMode === true; value.licensePlan = config?.data.licensePlan || "";
       value.earlyDiscountPercent = Math.min(20, Math.max(0, Number(value.earlyDiscountPercent) || 0));
@@ -729,7 +742,21 @@ export async function POST(request: NextRequest) {
       if (value.publicBaseUrl && !/^https?:\/\/[^\s]+$/i.test(value.publicBaseUrl)) throw new InputError("رابط الاستعلام العام يجب أن يبدأ بـ http:// أو https://");
       if (String(value.logo).length > 1800000) throw new InputError("الشعار أكبر من الحد المسموح");
       if (value.printAgentUrl && !/^https?:\/\/[^\s]+$/.test(String(value.printAgentUrl))) throw new InputError("رابط وكيل الطباعة غير صحيح");
+      // إعدادات الدعم الفني: لا يغيّرها إلا فريق الدعم بكود موقّع لهذا الجهاز
+      const stored = (config?.data || {}) as Record<string, unknown>;
+      const techChanged = SUPPORT_SETTING_KEYS.some(key => JSON.stringify((value as unknown as Record<string, unknown>)[key]) !== JSON.stringify(stored[key] ?? (defaultSettings as unknown as Record<string, unknown>)[key]));
+      if (techChanged) verifySupportAccess(b, "إعدادات الدعم الفني لا يغيّرها إلا فريق الدعم الفني. أدخل كود الدعم الصادر لهذا الجهاز");
       await db.update(s.settings).set({ data: value }).where(eq(s.settings.id, 1));
+    } else if (action === "supportCheck") {
+      verifySupportAccess(b, "كود الدعم الفني غير صحيح لهذا الجهاز");
+      result = { ok: true };
+    } else if (action === "wipeData") {
+      // مسح كل البيانات: للمدير فقط، بكلمة مروره وعبارة تأكيد مكتوبة بالضبط
+      if (String(b.confirm || "").trim() !== "حذف كل البيانات") throw new InputError("اكتب عبارة التأكيد كما هي: حذف كل البيانات", 400);
+      if (!verifyPassword(String(b.password || ""), user.passwordHash)) throw new InputError("كلمة المرور غير صحيحة", 403);
+      await wipeAllData();
+      console.warn(`PRO SALES: wipeData by ${user.username}`);
+      result = { wiped: true };
     } else if (action === "saveUser") {
       const role = ["admin", "cashier", "accountant"].includes(b.role) ? b.role : "cashier";
       const values = { username: text(b.username, "اسم الدخول"), name: text(b.name, "الاسم"), role, permissions: Array.isArray(b.permissions) ? b.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : [], active: b.active !== false };

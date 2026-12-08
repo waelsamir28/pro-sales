@@ -22,16 +22,17 @@ await admin.act("setupFirstUser", { name: "م. وائل الجمال", username:
 const login = await admin.act("login", { username: "admin", password: "ProSales2026" });
 check("admin login", login.status === 200, `status=${login.status}`);
 
-// 1) إعدادات جديدة + رابط عام
-const s1 = await admin.act("saveSettings", { settings: { earlyDiscountPercent: 10, loyaltyEarnPer100: 10, loyaltyPointValue: 1, invoiceTerms: "شروط الاختبار", publicBaseUrl: "https://shop.example.com/" } });
+// 1) إعدادات جديدة (الرابط العام من الإعدادات الفنية، ومقفول على المدير العادي)
+const s1 = await admin.act("saveSettings", { settings: { earlyDiscountPercent: 10, loyaltyEarnPer100: 10, loyaltyPointValue: 1, invoiceTerms: "شروط الاختبار" } });
 check("saveSettings with loyalty fields", s1.status === 200, `status=${s1.status}`);
 const full1 = (await admin.get("/api/erp")).data;
 const cfg1 = full1.settings || {};
-check("publicBaseUrl trailing slash removed", cfg1.publicBaseUrl === "https://shop.example.com", `value=${cfg1.publicBaseUrl}`);
+const lockedUrl = await admin.act("saveSettings", { settings: { publicBaseUrl: "https://shop.example.com/" } });
+check("publicBaseUrl locked for admin without support code", lockedUrl.status === 403, `status=${lockedUrl.status}`);
 check("earlyDiscountPercent saved", cfg1.earlyDiscountPercent === 10, `value=${cfg1.earlyDiscountPercent}`);
 const bad = await admin.act("saveSettings", { settings: { publicBaseUrl: "ftp://bad" } });
 check("invalid publicBaseUrl rejected", bad.status === 400, `status=${bad.status}`);
-const keep = await admin.act("saveSettings", { settings: { publicBaseUrl: "https://shop.example.com", terminalKey: "hacked" } });
+const keep = await admin.act("saveSettings", { settings: { terminalKey: "hacked" } });
 const cfgKeep = (await admin.get("/api/erp")).data.settings || {};
 check("saveSettings cannot set terminalKey", cfgKeep.terminalKey !== "hacked", `value=${cfgKeep.terminalKey}`);
 

@@ -7,7 +7,7 @@ import type { Settings } from "@/lib/types";
 type Setter = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 
 // بطاقة الولاء والخصومات وجهاز الفيزا: النسب، رابط صفحة الرصيد، شروط الفاتورة، ومفتاح الجهاز (للمدير)
-export function LoyaltySettings({ draft, set }: { draft: Settings; set: Setter }) {
+export function LoyaltySettings({ draft, set, locked = false }: { draft: Settings; set: Setter; locked?: boolean }) {
   const { data, perform, openModal } = useApp();
   const isAdmin = data.currentUser.role === "admin";
   const [newKey, setNewKey] = useState("");
@@ -34,7 +34,7 @@ export function LoyaltySettings({ draft, set }: { draft: Settings; set: Setter }
       <label className="field"><span><Gift size={13}/> نقاط تُكسب لكل 100 ج.م من صافي البيع (0 = بدون نقاط)</span><input type="number" min={0} max={100} value={draft.loyaltyEarnPer100 || 0} onChange={e => set("loyaltyEarnPer100", num(e.target.value, 0, 100))}/></label>
       <label className="field"><span>قيمة النقطة الواحدة عند الاستبدال (ج.م)</span><input type="number" min={0} max={1000} step={0.5} value={draft.loyaltyPointValue || 0} onChange={e => set("loyaltyPointValue", num(e.target.value, 0, 1000))}/></label>
       <label className="field"><span><Percent size={13}/> خصم السداد المبكر لكل شهر قبل موعد القسط (% من المتبقي، 0–20)</span><input type="number" min={0} max={20} step={0.5} value={draft.earlyDiscountPercent || 0} onChange={e => set("earlyDiscountPercent", num(e.target.value, 0, 20))}/></label>
-      <label className="field"><span><Link2 size={13}/> رابط صفحة رصيد العميل العامة (يُستخدم في QR)</span><input dir="ltr" type="url" placeholder="https://shop.example.com" value={draft.publicBaseUrl || ""} onChange={e => set("publicBaseUrl", e.target.value.slice(0, 200))}/></label>
+      <label className="field"><span><Link2 size={13}/> رابط صفحة رصيد العميل العامة (يُستخدم في QR)</span><input dir="ltr" type="url" disabled={locked} placeholder="https://shop.example.com" value={draft.publicBaseUrl || ""} onChange={e => set("publicBaseUrl", e.target.value.slice(0, 200))}/></label>
     </div>
     <label className="field" style={{ marginTop: 12 }}><span><FileText size={13}/> شروط وملاحظات تظهر أسفل الفاتورة</span><textarea rows={2} maxLength={1000} value={draft.invoiceTerms || ""} onChange={e => set("invoiceTerms", e.target.value)}/></label>
     {isAdmin && <div className="terminal-key-box">
