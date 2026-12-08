@@ -7,10 +7,11 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { ensureSeed } from "@/lib/seed";
 import { createSession, getCurrentUser, hashPassword, hashPin, hashToken, publicUser, verifyPassword, verifyPin } from "@/lib/auth";
-import { defaultSettings, round, themeIds } from "@/lib/types";
+import { defaultSettings, round, SUPPORT_SETTING_KEYS, themeIds } from "@/lib/types";
 import { validatePasswordStrength, validatePin } from "@/lib/password";
 import { attemptKey, clearAttempts, isLocked, recordFailure } from "@/lib/rate-limit";
-import { licenseLocked, verifyActivationCode } from "@/lib/license";
+import { licenseLocked, verifyActivationCode, verifySupportCode } from "@/lib/license";
+import { wipeAllData } from "@/lib/wipe";
 import { toBaseQuantity, validateUnit } from "@/lib/units";
 import { allocateFEFO, daysUntilExpiry } from "@/lib/batches";
 import { generateSchedule } from "@/lib/installments";
@@ -28,6 +29,11 @@ import { returnWithinPolicy } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 import { InputError } from "@/lib/input-error";
+
+// التحقق من كود الدعم الفني المرسل مع الطلب (الكود مربوط بمعرّف الجهاز المرسل)
+function verifySupportAccess(body: Record<string, unknown>, message: string) {
+  try { verifySupportCode(String(body.supportCode || body.code || ""), String(body.installation || ""), new Date()); } catch { throw new InputError(message, 403); }
+}
 import { activeRule, promoLineTotal } from "@/lib/promotions";
 function text(value: unknown, label: string, required = true) { const result = typeof value === "string" ? value.trim().slice(0, 500) : ""; if (required && !result) throw new InputError(`يرجى إدخال ${label}`); return result; }
 function num(value: unknown, label = "قيمة صحيحة", min = 0) { const result = Number(value); if (!Number.isFinite(result) || result < min || result > 1e11) throw new InputError(`يرجى إدخال ${label} (الحد الأدنى ${min})`); return round(result); }
@@ -396,7 +402,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === "logout") { const store = await cookies(); const token = store.get("cashyou_session")?.value; if (token) await db.delete(s.sessions).where(eq(s.sessions.tokenHash, hashToken(token))); store.delete("cashyou_session"); return NextResponse.json({ ok: true }); }
     const user = await getCurrentUser(); if (!user) throw new InputError("يرجى تسجيل الدخول", 401);
-    const adminActions = ["saveSettings", "saveUser", "deleteUser", "restore", "activate", "processNotifications", "createBackup"];
+    const adminActions = ["saveSettings", "saveUser", "deleteUser", "restore", "activate", "processNotifications", "createBackup", "supportCheck", "wipeData"];
     if (adminActions.includes(action) && user.role !== "admin") throw new InputError("هذه العملية متاحة لمدير النظام فقط", 403);
     const required: Record<string, string> = { ...EXTRA_PERMISSIONS, saveProduct: "inventory", deleteProduct: "inventory", stocktake: "inventory", saveExpense: "treasury", shift: "treasury", collectInstallment: "installments", createPlan: "installments", saveProductUnit: "inventory", deleteProductUnit: "inventory", saveBatch: "inventory", deleteBatch: "inventory", savePurchaseOrder: "purchase", receivePurchaseOrder: "purchase", cancelPurchaseOrder: "purchase", saveQuotation: "sale", convertQuotation: "sale", cancelQuotation: "sale", createReservation: "sale", releaseReservation: "sale", fulfillReservation: "sale", stocktakeSession: "inventory", restoreProduct: "inventory", importProductsPreview: "inventory", importProductsCommit: "inventory", importUndo: "inventory" };
     if (user.role !== "admin" && required[action] && !user.permissions.includes(required[action]) && !(user.role === "accountant" && ["treasury", "installments", "customers"].includes(required[action]))) throw new InputError("لا تملك الصلاحية لإجراء هذه العملية", 403);
@@ -736,7 +742,21 @@ export async function POST(request: NextRequest) {
       if (value.publicBaseUrl && !/^https?:\/\/[^\s]+$/i.test(value.publicBaseUrl)) throw new InputError("رابط الاستعلام العام يجب أن يبدأ بـ http:// أو https://");
       if (String(value.logo).length > 1800000) throw new InputError("الشعار أكبر من الحد المسموح");
       if (value.printAgentUrl && !/^https?:\/\/[^\s]+$/.test(String(value.printAgentUrl))) throw new InputError("رابط وكيل الطباعة غير صحيح");
+      // إعدادات الدعم الفني: لا يغيّرها إلا فريق الدعم بكود موقّع لهذا الجهاز
+      const stored = (config?.data || {}) as Record<string, unknown>;
+      const techChanged = SUPPORT_SETTING_KEYS.some(key => JSON.stringify((value as unknown as Record<string, unknown>)[key]) !== JSON.stringify(stored[key] ?? (defaultSettings as unknown as Record<string, unknown>)[key]));
+      if (techChanged) verifySupportAccess(b, "إعدادات الدعم الفني لا يغيّرها إلا فريق الدعم الفني. أدخل كود الدعم الصادر لهذا الجهاز");
       await db.update(s.settings).set({ data: value }).where(eq(s.settings.id, 1));
+    } else if (action === "supportCheck") {
+      verifySupportAccess(b, "كود الدعم الفني غير صحيح لهذا الجهاز");
+      result = { ok: true };
+    } else if (action === "wipeData") {
+      // مسح كل البيانات: للمدير فقط، بكلمة مروره وعبارة تأكيد مكتوبة بالضبط
+      if (String(b.confirm || "").trim() !== "حذف كل البيانات") throw new InputError("اكتب عبارة التأكيد كما هي: حذف كل البيانات", 400);
+      if (!verifyPassword(String(b.password || ""), user.passwordHash)) throw new InputError("كلمة المرور غير صحيحة", 403);
+      await wipeAllData();
+      console.warn(`PRO SALES: wipeData by ${user.username}`);
+      result = { wiped: true };
     } else if (action === "saveUser") {
       const role = ["admin", "cashier", "accountant"].includes(b.role) ? b.role : "cashier";
       const values = { username: text(b.username, "اسم الدخول"), name: text(b.name, "الاسم"), role, permissions: Array.isArray(b.permissions) ? b.permissions.filter((p: unknown) => typeof p === "string").slice(0, 30) : [], active: b.active !== false };

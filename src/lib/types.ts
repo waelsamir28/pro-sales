@@ -52,6 +52,8 @@ export const defaultSettings: Settings = {
   autoBackupEnabled: false,
   salesGoalDaily: 0, salesGoalMonthly: 0, expenseBudgets: {}, lockMinutes: 0, lateFeePercent: 0, earlyDiscountPercent: 0, vipThreshold: 10000, customerInactiveDays: 90, returnDays: 14, terminalKey: "", loyaltyEarnPer100: 0, loyaltyPointValue: 1, invoiceTerms: "", publicBaseUrl: "", trainingMode: false, statementDay: 0, lastStatementMonth: "",
 };
+// إعدادات تقنية (الطابعة والنقاط والإشعارات والنسخ): لا يغيّرها إلا الدعم الفني بكود موقّع
+export const SUPPORT_SETTING_KEYS = ["printAgentUrl", "publicBaseUrl", "cashDrawerEnabled", "whatsappEnabled", "smsEnabled", "autoBackupEnabled"] as const;
 export const invoiceLabels: Record<string, string> = { sale: "فاتورة بيع", purchase: "فاتورة مشتريات", "sale-return": "مرتجع مبيعات", "purchase-return": "مرتجع مشتريات" };
 export const formatMoney = (value: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
 export const formatNumber = (value: number) => new Intl.NumberFormat("en-US").format(value || 0);

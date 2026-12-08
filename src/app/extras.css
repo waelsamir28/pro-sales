@@ -139,3 +139,16 @@
 .history-note { display: flex; gap: 8px; align-items: center; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
 .history-error { color: #b91c1c; }
 .history-note .spin { animation: update-spin 1s linear infinite; }
+
+/* الإعدادات الفنية: قفل الحقول حتى يُدخل الدعم الفني كوداً صالحاً */
+.toggle-row.is-locked { opacity: .55; }
+.support-access-row { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.support-access-row input { flex: 1; }
+.support-access .muted-note { display: block; }
+
+/* منطقة المسح الخطرة */
+.danger-zone { border: 1px solid #fecaca; }
+.danger-zone .settings-card-heading span { color: #b91c1c; }
+.danger-zone-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.button-danger { background: #b91c1c; color: #fff; border: 0; }
+.button-danger:disabled { opacity: .5; cursor: not-allowed; }
