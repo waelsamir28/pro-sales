@@ -32,3 +32,19 @@ export function useExtra<T>(view: string, query = "") {
 }
 
 export const todayText = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+
+// جلب عند الطلب فقط: لا يبدأ الطلب إلا إذا كان العرض مفعّلاً (view ليس null)
+export function useLazyExtra<T>(view: string | null, query = "") {
+  const [state, setState] = useState<{ key: string; data: T | null; error: string }>({ key: "", data: null, error: "" });
+  const key = `${view}?${query}`;
+  useEffect(() => {
+    if (!view) return;
+    let cancelled = false;
+    fetchExtra<T>(view, query)
+      .then(data => { if (!cancelled) setState({ key, data, error: "" }); })
+      .catch(error => { if (!cancelled) setState({ key, data: null, error: error instanceof Error ? error.message : "تعذّر التحميل" }); });
+    return () => { cancelled = true; };
+  }, [view, query, key]);
+  const current = state.key === key;
+  return { data: current ? state.data : null, error: current ? state.error : "", loading: !!view && !current };
+}

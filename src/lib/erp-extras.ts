@@ -1,6 +1,6 @@
 // منطق الميزات الإضافية على السيرفر: الفواتير المعلّقة، الحضور، المصروفات المتكررة،
 // التوصيل، العروض، غرامات التأخير، أمر الشراء التلقائي، كشوف الحساب، والتقارير الجديدة.
-import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { db } from "@/db";
 import * as s from "@/db/schema";
@@ -180,8 +180,68 @@ export async function managerApproves(username: string, password: string): Promi
 }
 
 // التقارير والأرشيف (للشاشات التي تقرأ بالرابط)
+// ---- تحميل سريع: الفواتير وبنودها تُحمَّل لآخر HISTORY_DAYS يوماً ومعها غير المسدّد دائماً.
+// أي بيانات أقدم (تقارير بنطاق قديم، كشف حساب كامل، بحث في الفواتير القديمة) تُطلب عند الحاجة من هنا.
+export const HISTORY_DAYS = 60;
+export const historyStartDate = (now = new Date()) => new Date(now.getTime() - HISTORY_DAYS * DAY_MS);
+export const canSeeCosts = (user: User) => isFinancial(user) || user.permissions.includes("inventory") || user.permissions.includes("purchase");
+const visibleInvoice = (user: User, inv: { userName: string; type: string }) => isFinancial(user) || (inv.userName === user.name && user.permissions.includes(inv.type));
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RANGE_DAYS = 1100;
+const MAX_ROWS = 50000;
+
+// فواتير وبنود نطاق تاريخي (بتاريخ UTC كما تُعرض في التقارير)
+async function historyView(user: User, params: URLSearchParams) {
+  const from = params.get("from") || "", to = params.get("to") || "";
+  if (!DATE_KEY.test(from) || !DATE_KEY.test(to) || from > to) throw new InputError("نطاق التاريخ غير صحيح");
+  const start = new Date(`${from}T00:00:00Z`); const end = new Date(`${to}T00:00:00Z`); end.setUTCDate(end.getUTCDate() + 1);
+  if (end.getTime() - start.getTime() > MAX_RANGE_DAYS * DAY_MS) throw new InputError("اختر نطاقاً أقصر (حتى ثلاث سنوات)");
+  const rows = await db.select().from(s.invoices).where(and(gte(s.invoices.createdAt, start), lt(s.invoices.createdAt, end))).orderBy(desc(s.invoices.createdAt)).limit(MAX_ROWS);
+  const invoices = rows.filter(i => visibleInvoice(user, i));
+  const ids = new Set(invoices.map(i => i.id));
+  const items = ids.size ? await db.select().from(s.invoiceItems).where(inArray(s.invoiceItems.invoiceId, db.select({ id: s.invoices.id }).from(s.invoices).where(and(gte(s.invoices.createdAt, start), lt(s.invoices.createdAt, end))))) : [];
+  const costs = canSeeCosts(user);
+  return { invoices, invoiceItems: items.filter(i => ids.has(i.invoiceId)).map(i => ({ ...i, cost: costs ? i.cost : 0 })), truncated: rows.length >= MAX_ROWS };
+}
+
+// بنود فاتورة واحدة (للإيصال عند فتح فاتورة قديمة)
+async function invoiceItemsView(user: User, params: URLSearchParams) {
+  const invoiceId = intId(params.get("invoiceId"));
+  const [inv] = await db.select().from(s.invoices).where(eq(s.invoices.id, invoiceId)).limit(1);
+  if (!inv || !visibleInvoice(user, inv)) throw new InputError("الفاتورة غير موجودة", 404);
+  const costs = canSeeCosts(user);
+  const items = await db.select().from(s.invoiceItems).where(eq(s.invoiceItems.invoiceId, invoiceId));
+  return items.map(i => ({ ...i, cost: costs ? i.cost : 0 }));
+}
+
+// دفتر حساب عميل/مورد كامل (كشف الحساب)
+async function ledgerView(user: User, params: URLSearchParams) {
+  const partyId = intId(params.get("partyId"));
+  const [party] = await db.select().from(s.parties).where(eq(s.parties.id, partyId)).limit(1);
+  if (!party) throw new InputError("الحساب غير موجود", 404);
+  if (!isFinancial(user) && !user.permissions.includes(party.type === "customer" ? "customers" : "suppliers")) throw new InputError("صلاحية غير كافية", 403);
+  return db.select().from(s.ledger).where(eq(s.ledger.partyId, partyId)).orderBy(s.ledger.createdAt, s.ledger.id);
+}
+
+// بحث في كل الفواتير (رقم أو اسم الحساب)، بنفس صلاحيات العرض
+async function invoiceSearchView(user: User, params: URLSearchParams) {
+  const q = (params.get("q") || "").trim().slice(0, 60);
+  if (!q) return [];
+  const pattern = `%${q.replace(/[\\%_]/g, c => "\\" + c)}%`;
+  const number = Math.trunc(Number(q));
+  const match = or(ilike(s.invoices.partyName, pattern), Number.isInteger(number) && number > 0 ? eq(s.invoices.number, number) : sql`false`);
+  const allowedTypes = ["sale", "purchase", "sale-return", "purchase-return"].filter(t => user.permissions.includes(t));
+  if (!isFinancial(user) && !allowedTypes.length) return [];
+  const scope = isFinancial(user) ? undefined : and(eq(s.invoices.userName, user.name), inArray(s.invoices.type, allowedTypes));
+  return db.select().from(s.invoices).where(scope ? and(match, scope) : match).orderBy(desc(s.invoices.createdAt)).limit(30);
+}
+
 export async function extrasGet(view: string, user: User, params: URLSearchParams) {
   if (view === "extras") return extrasView(user);
+  if (view === "history") return historyView(user, params);
+  if (view === "invoiceItems") return invoiceItemsView(user, params);
+  if (view === "ledger") return ledgerView(user, params);
+  if (view === "invoiceSearch") return invoiceSearchView(user, params);
   if (view === "deadStock") {
     const days = Math.min(730, Math.max(7, Number(params.get("days")) || 60));
     const since = new Date(Date.now() - days * 86400000);

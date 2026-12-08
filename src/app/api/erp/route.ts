@@ -23,7 +23,7 @@ import { buildDiffs, normalizeCountLines } from "@/lib/stocktake";
 import { mapRows, parseCsv, validateImportRows } from "@/lib/product-import";
 import { runBackupDrill } from "@/lib/backup-drill";
 import { fontIds } from "@/lib/appearance";
-import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, extrasGet, managerApproves, parseAddresses, returnCheck, runExtraAction, trainingOn } from "@/lib/erp-extras";
+import { EXTRA_ACTIONS, EXTRA_PERMISSIONS, TRAINING_BLOCKED, canSeeCosts, extrasGet, historyStartDate, managerApproves, parseAddresses, returnCheck, runExtraAction, trainingOn } from "@/lib/erp-extras";
 import { returnWithinPolicy } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +36,12 @@ function fail(error: unknown) { console.error("PRO SALES API:", error instanceof
 function clientIp(request: NextRequest) { return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"; }
 
 async function bootstrap(user: typeof s.users.$inferSelect) {
-  const [products, parties, invoices, invoiceItems, ledger, installments, cashEntries, users, shifts, config, productUnits, batches, purchaseOrders, purchaseOrderItems, quotations, quotationItems, reservations, notifications, backupRuns] = await Promise.all([
+  // الفواتير الحديثة وغير المسددة فقط (بنودها معها)، والباقي يُطلب عند الحاجة (view=history)
+  const recentInvoices = or(gte(s.invoices.createdAt, historyStartDate()), sql`${s.invoices.total} > ${s.invoices.paid}`);
+  const [products, parties, invoices, invoiceItems, installments, cashEntries, users, shifts, config, productUnits, batches, purchaseOrders, purchaseOrderItems, quotations, quotationItems, reservations, notifications, backupRuns] = await Promise.all([
     db.select().from(s.products).where(eq(s.products.active, true)).orderBy(s.products.id),
     db.select().from(s.parties).where(eq(s.parties.active, true)).orderBy(s.parties.id),
-    db.select().from(s.invoices).orderBy(desc(s.invoices.createdAt)), db.select().from(s.invoiceItems), db.select().from(s.ledger).orderBy(s.ledger.createdAt, s.ledger.id),
+    db.select().from(s.invoices).where(recentInvoices).orderBy(desc(s.invoices.createdAt)), db.select().from(s.invoiceItems).where(inArray(s.invoiceItems.invoiceId, db.select({ id: s.invoices.id }).from(s.invoices).where(recentInvoices))),
     db.select().from(s.installments).orderBy(s.installments.dueDate), db.select().from(s.cashEntries).orderBy(desc(s.cashEntries.createdAt)), db.select().from(s.users),
     db.select().from(s.shifts).orderBy(desc(s.shifts.openedAt)), db.select().from(s.settings).where(eq(s.settings.id, 1)),
     db.select().from(s.productUnits).orderBy(s.productUnits.id), db.select().from(s.batches).orderBy(s.batches.expiryDate),
@@ -53,20 +55,23 @@ async function bootstrap(user: typeof s.users.$inferSelect) {
   const visibleInvoices = financial ? invoices : invoices.filter(i => i.userName === user.name && user.permissions.includes(i.type));
   const visibleParties = financial ? parties : parties.filter(p => user.permissions.includes(p.type === "customer" ? "customers" : "suppliers"));
   const invoiceIds = new Set(visibleInvoices.map(i => i.id)); const partyIds = new Set(visibleParties.map(p => p.id));
-  const canSeeCosts = financial || user.permissions.includes("inventory") || user.permissions.includes("purchase");
+  const costs = canSeeCosts(user);
+  const [lastInvoice] = await db.select({ max: sql<number>`coalesce(max(${s.invoices.number}), 5000)` }).from(s.invoices);
   const canPurchase = financial || user.permissions.includes("purchase");
   const canSell = financial || user.permissions.includes("sale");
   return {
-    products: canSeeCosts ? products : products.map(p => ({ ...p, cost: 0, wholesalePrice: 0 })),
+    products: costs ? products : products.map(p => ({ ...p, cost: 0, wholesalePrice: 0 })),
     parties: visibleParties, invoices: visibleInvoices,
-    invoiceItems: financial ? invoiceItems : invoiceItems.filter(i => invoiceIds.has(i.invoiceId)).map(i => ({ ...i, cost: canSeeCosts ? i.cost : 0 })),
-    ledger: financial ? ledger : ledger.filter(e => partyIds.has(e.partyId)),
+    invoiceItems: financial ? invoiceItems : invoiceItems.filter(i => invoiceIds.has(i.invoiceId)).map(i => ({ ...i, cost: costs ? i.cost : 0 })),
+    ledger: [],
+    historyFrom: historyStartDate().toISOString().slice(0, 10),
+    lastInvoiceNumber: Number(lastInvoice.max),
     installments: financial || user.permissions.includes("installments") ? installments : [],
     cashEntries: financial || user.permissions.includes("treasury") ? cashEntries : [],
     users: user.role === "admin" ? users.map(publicUser) : [publicUser(user)],
     shifts: financial || user.permissions.includes("treasury") ? shifts : [],
     settings: { ...defaultSettings, ...config[0]?.data, terminalKey: "", terminalKeySet: Boolean(config[0]?.data?.terminalKey) }, currentUser: publicUser(user),
-    productUnits: productUnits.map(u => ({ ...u, price: canSeeCosts ? u.price : null })),
+    productUnits: productUnits.map(u => ({ ...u, price: costs ? u.price : null })),
     batches,
     purchaseOrders: canPurchase ? purchaseOrders : [], purchaseOrderItems: canPurchase ? purchaseOrderItems : [],
     quotations: canSell ? quotations : [], quotationItems: canSell ? quotationItems : [],
@@ -89,7 +94,7 @@ export async function GET(request: NextRequest) {
     const view = request.nextUrl.searchParams.get("view") || "";
     const params = request.nextUrl.searchParams;
     if (view === "returnCheck") return NextResponse.json(await returnCheck(params.get("number"), new Date()));
-    if (["extras", "deadStock", "supplierPrices", "archive"].includes(view)) return NextResponse.json(await extrasGet(view, user, params));
+    if (["extras", "deadStock", "supplierPrices", "archive", "history", "invoiceItems", "ledger", "invoiceSearch"].includes(view)) return NextResponse.json(await extrasGet(view, user, params));
     // اقتراح 4: النسخة الاحتياطية (عادية أو مشفرة)
     if (view === "backup") {
       if (user.role !== "admin") throw new InputError("هذه العملية متاحة لمدير النظام فقط", 403);
@@ -718,6 +723,8 @@ export async function POST(request: NextRequest) {
       value.textSpacing = Math.min(5, Math.max(0, Math.round(Number(value.textSpacing) || 0))); value.cardBackground = ["dark", "light"].includes(value.cardBackground) ? value.cardBackground : "dark";
       value.cardSize = Math.min(130, Math.max(80, Number(value.cardSize) || 100)); value.bannerSize = Math.min(140, Math.max(70, Number(value.bannerSize) || 100));
       value.license = config?.data.license || "";
+      // حقول الترخيص يكتبها التفعيل بالتوقيع فقط. saveSettings لا يغيّرها (منع تمديد الاشتراك يدوياً)
+      for (const key of ["licenseExpires", "licenseDevice", "licenseActivatedAt"]) (value as Record<string, unknown>)[key] = (config?.data as Record<string, unknown> | undefined)?.[key] ?? "";
       value.lockMinutes = Math.min(120, Math.max(0, Math.round(Number(value.lockMinutes) || 0))); value.lateFeePercent = Math.min(20, Math.max(0, Number(value.lateFeePercent) || 0));
       value.salesGoalDaily = Math.max(0, Number(value.salesGoalDaily) || 0); value.salesGoalMonthly = Math.max(0, Number(value.salesGoalMonthly) || 0); value.statementDay = Math.min(28, Math.max(0, Math.round(Number(value.statementDay) || 0))); value.trainingMode = value.trainingMode === true; value.licensePlan = config?.data.licensePlan || "";
       value.earlyDiscountPercent = Math.min(20, Math.max(0, Number(value.earlyDiscountPercent) || 0));

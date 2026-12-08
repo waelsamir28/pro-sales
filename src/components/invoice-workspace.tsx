@@ -32,7 +32,7 @@ export default function InvoiceWorkspace() {
   const pointsDiscount = redeemPoints && Number(data.settings.loyaltyPointValue) > 0 ? round(Math.min(redeemPoints * Number(data.settings.loyaltyPointValue), grossTotal)) : 0;
   const total = round(grossTotal - pointsDiscount); const paid = paidText === "" ? total : Number(paidText) || 0;
   const party = data.parties.find(p => p.id === Number(partyId)); const previousBalance = party?.balance || 0; const remaining = round(total - paid); const afterBalance = round(previousBalance + remaining * (isReturn ? -1 : 1));
-  const nextNumber = Math.max(5000, ...data.invoices.map(i => i.number)) + 1;
+  const nextNumber = Math.max(5000, data.lastInvoiceNumber || 0, ...data.invoices.map(i => i.number)) + 1;
   const filtered = data.products.filter(p => (category === "all" || p.category === category) && (p.name.toLowerCase().includes(query.toLowerCase()) || p.sku.includes(query)));
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)); const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
   const categories = [...new Set(data.products.map(p => p.category))];
