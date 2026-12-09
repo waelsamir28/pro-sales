@@ -16,7 +16,7 @@ process.on("unhandledRejection", error => log(`rejection: ${error?.stack || erro
 log(`start pid=${process.pid} mode=${process.argv.includes("--uninstall") ? "uninstall" : "install"} ci=${process.env.PRO_SALES_INSTALLER_CI || ""}`);
 // واجهة بسيطة لا تحتاج تسريع الرسوم؛ يمنع اختفاء النافذة على بعض تعريفات الشاشة
 app.disableHardwareAcceleration();
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
 
 const APP_NAME = "PRO SALES";
 const APP_EXE = "PRO SALES.exe";
@@ -131,6 +131,34 @@ function registerUninstall(dir, uninstaller) {
   reg(["add", UNINSTALL_KEY, "/v", "NoRepair", "/t", "REG_DWORD", "/d", "1", "/f"]);
 }
 
+// إغلاق أي نسخة مفتوحة من PRO SALES في مجلد التثبيت، وقاعدة بياناتها المدمجة، قبل النسخ.
+// يُوقف قاعدة البيانات أولاً بطريقة آمنة (pg_ctl)، ثم يغلق العمليات التي مسارها داخل المجلد فقط.
+// لا يلمس أي برنامج آخر حتى لو كان اسمه postgres، ولا يغلق المثبّت نفسه.
+function stopRunningCopy(dir) {
+  if (process.platform !== "win32" || !dir) return;
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    "$dir = $env:PS_TARGET_DIR",
+    "$self = [int]$env:PS_SELF_PID",
+    "$pgCtl = Join-Path $dir 'resources\\app\\node_modules\\@embedded-postgres\\windows-x64\\native\\bin\\pg_ctl.exe'",
+    "$pgData = $env:PS_PG_DATA",
+    "if ((Test-Path $pgCtl) -and (Test-Path $pgData)) { & $pgCtl stop -D $pgData -m fast -w -t 20 | Out-Null }",
+    "Get-Process | Where-Object { $_.Id -ne $self -and $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force",
+    "Start-Sleep -Milliseconds 800",
+  ].join("; ");
+  try {
+    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], {
+      windowsHide: true,
+      timeout: 60000,
+      stdio: "ignore",
+      env: { ...cleanEnv(), PS_TARGET_DIR: dir.endsWith(path.sep) ? dir : dir + path.sep, PS_PG_DATA: path.join(process.env.APPDATA || "", "pro-sales", "pgdata"), PS_SELF_PID: String(process.pid) },
+    });
+    log("stopRunningCopy: done");
+  } catch (error) {
+    log(`stopRunningCopy failed: ${error?.message || error}`);
+  }
+}
+
 async function install(opts, emit) {
   if (busy) throw new Error("التثبيت قيد التنفيذ بالفعل");
   busy = true;
@@ -140,6 +168,7 @@ async function install(opts, emit) {
     const files = listFiles(PAYLOAD);
     emit({ phase: "copy", done: 0, total: files.length, pct: 0 });
     // ملفات البرنامج فقط؛ بيانات المتجر في %APPDATA%\pro-sales ولا تُمس
+    stopRunningCopy(dir);
     fs.rmSync(dir, { recursive: true, force: true });
     await fs.promises.mkdir(dir, { recursive: true });
     const copyStart = Date.now();
@@ -177,6 +206,7 @@ function removeInstall() {
   // أداة الإزالة موجودة داخل مجلد التثبيت، فتُحذف بعد خروجها
   const dir = SELF ? path.dirname(SELF) : "";
   if (dir && path.basename(dir) === APP_NAME) {
+    stopRunningCopy(dir);
     spawn("cmd.exe", ["/c", `ping -n 4 127.0.0.1 >nul & rmdir /s /q "${dir}"`], {
       detached: true,
       stdio: "ignore",
