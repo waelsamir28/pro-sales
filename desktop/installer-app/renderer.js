@@ -18,7 +18,7 @@
   const SIDE_ORDER = ["options", "progress", "splash2"];
   function updateSide(name) {
     const index = SIDE_ORDER.indexOf(name);
-    for (const el of $(".side-step")) {
+    for (const el of $$(".side-step")) {
       const at = SIDE_ORDER.indexOf(el.dataset.s);
       el.classList.toggle("active", at === index);
       el.classList.toggle("done", index > at);
