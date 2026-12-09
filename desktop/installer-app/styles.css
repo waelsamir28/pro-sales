@@ -404,3 +404,65 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- تخطيط بتقسيم جانبي (الإصدار 1.0.33): شريط هوية على اليمين، والمحتوى على اليسار ---- */
+.body { flex: 1; min-height: 0; display: flex; }
+.stage { flex: 1; min-width: 0; }
+.stage .page { padding: 0 34px; }
+
+.side {
+  width: 196px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 16px 20px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(61, 139, 255, 0.26), rgba(61, 139, 255, 0.04) 70%);
+  border-inline-start: 1px solid var(--line);
+}
+.side-logo {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+.side-name { font-size: 17px; font-weight: 700; letter-spacing: 0.6px; margin-top: 6px; }
+.side-ver { font-size: 12px; color: var(--muted); }
+.side-steps { list-style: none; margin: auto 0 0; padding: 0; width: 100%; display: grid; gap: 8px; text-align: start; }
+.side-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+.side-step .n {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+.side-step.active { background: rgba(61, 139, 255, 0.2); color: var(--text); font-weight: 700; }
+.side-step.active .n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.side-step.done { color: var(--text); }
+.side-step.done .n { background: var(--ok); border-color: var(--ok); color: #06121f; }
+.side-tag { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+
+/* شاشات البداية والشرائح تأخذ العرض كاملاً */
+body[data-page="splash1"] .side,
+body[data-page="welcome"] .side { display: none; }
