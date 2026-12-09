@@ -11,6 +11,8 @@ declare global {
       installUpdate?: () => Promise<{ ok: boolean; message?: string }>;
       onUpdateAvailable?: (callback: (info: DesktopUpdateInfo) => void) => () => void;
       onUpdateProgress?: (callback: (progress: DesktopUpdateProgress) => void) => () => void;
+      onCloseRequest?: (callback: () => void) => () => void;
+      quitConfirmed?: () => Promise<void>;
     };
   }
 }

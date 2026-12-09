@@ -17,6 +17,13 @@ contextBridge.exposeInMainWorld("proSalesDesktop", {
     ipcRenderer.on("pro-sales:update-available", listener);
     return () => ipcRenderer.removeListener("pro-sales:update-available", listener);
   },
+  // الخروج: الواجهة تطلب تأكيد الخروج قبل إغلاق البرنامج، ثم ترسل التأكيد
+  onCloseRequest: callback => {
+    const listener = () => callback();
+    ipcRenderer.on("pro-sales:close-request", listener);
+    return () => ipcRenderer.removeListener("pro-sales:close-request", listener);
+  },
+  quitConfirmed: () => ipcRenderer.invoke("pro-sales:quit-confirmed"),
   onUpdateProgress: callback => {
     const listener = (_event, progress) => callback(progress);
     ipcRenderer.on("pro-sales:update-progress", listener);

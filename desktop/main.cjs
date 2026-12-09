@@ -16,13 +16,17 @@ const state = { pg: null, server: null, url: "", stopping: false, failed: false 
 
 const logDir = () => path.join(app.getPath("userData"), "logs");
 
+// الخروج بعد تأكيد المستخدم (نافذة "هل تريد الخروج؟"): هذه العلامة تسمح بإغلاق النافذة دون سؤال مرة أخرى
+let quitApproved = false;
+function quitNow() { quitApproved = true; app.quit(); }
+
 function fail(error) {
   if (state.failed) return;
   state.failed = true;
   state.stopping = true;
   const message = error instanceof Error ? error.message : String(error);
   dialog.showErrorBox("PRO SALES", `تعذّر تشغيل البرنامج.\n\n${message}\n\nملفات السجل:\n${logDir()}`);
-  app.quit();
+  quitNow();
 }
 
 const ELEVATED_MESSAGE = [
@@ -89,6 +93,12 @@ function createWindow(url) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.cjs") },
   });
   win.once("ready-to-show", () => win.show());
+  // إغلاق النافذة: نطلب من الواجهة أن تسأل المستخدم أولاً (خروج؟ ونسخة احتياطية؟)
+  win.on("close", event => {
+    if (quitApproved || win.webContents.isDestroyed()) return;
+    event.preventDefault();
+    win.webContents.send("pro-sales:close-request");
+  });
   // ملء الشاشة: إشعار الواجهة بالتغيير، وخروج بمفتاح Esc
   win.on("enter-full-screen", () => win.webContents.send("pro-sales:fullscreen", true));
   win.on("leave-full-screen", () => win.webContents.send("pro-sales:fullscreen", false));
@@ -186,7 +196,7 @@ async function installUpdate(event) {
     const problem = await shell.openPath(target);
     if (problem) throw new Error(problem);
     updateLog(`installer started for ${release.version}`);
-    setTimeout(() => app.quit(), 800);
+    setTimeout(quitNow, 800);
     return { ok: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -200,6 +210,8 @@ async function installUpdate(event) {
 
 ipcMain.handle("pro-sales:update-state", () => (updates.available ? { version: updates.available.version, size: updates.available.size } : null));
 ipcMain.handle("pro-sales:update-install", event => installUpdate(event));
+// الواجهة أكدت الخروج (بعد النسخة الاحتياطية إن طُلبت)
+ipcMain.handle("pro-sales:quit-confirmed", () => quitNow());
 
 let quitting = false;
 app.on("before-quit", event => {
@@ -212,7 +224,7 @@ app.on("before-quit", event => {
 app.on("window-all-closed", () => app.quit());
 
 if (!app.requestSingleInstanceLock()) {
-  app.quit();
+  quitNow();
 } else {
   app.on("second-instance", () => {
     const win = BrowserWindow.getAllWindows()[0];

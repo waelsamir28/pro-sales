@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { DownloadCloud, LoaderCircle, X } from "lucide-react";
 import type { DesktopUpdateInfo, DesktopUpdateProgress } from "@/types/pro-sales-desktop";
 
-// إشعار تحديث عائم في تطبيق سطح المكتب فقط: يظهر عند صدور إصدار أحدث، وفيه "تحديث الآن" و"لاحقاً"
+// إشعار تحديث عائم في تطبيق سطح المكتب فقط: يظهر عند صدور إصدار أحدث، وفيه "تحديث" و"لاحقا"
 export function DesktopUpdateBanner() {
   const [update, setUpdate] = useState<DesktopUpdateInfo | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -42,9 +42,9 @@ export function DesktopUpdateBanner() {
     </div>
     <div className="update-banner-actions">
       <button type="button" className="button button-primary button-small" onClick={install} disabled={busy}>
-        {busy ? <LoaderCircle size={14} className="spin"/> : <DownloadCloud size={14}/>}تحديث الآن
+        {busy ? <LoaderCircle size={14} className="spin"/> : <DownloadCloud size={14}/>}تحديث
       </button>
-      <button type="button" className="button button-white button-small" onClick={() => setDismissed(true)} disabled={busy}><X size={14}/>لاحقاً</button>
+      <button type="button" className="button button-white button-small" onClick={() => setDismissed(true)} disabled={busy}><X size={14}/>لاحقا</button>
     </div>
   </aside>;
 }
