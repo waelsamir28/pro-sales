@@ -14,11 +14,23 @@
   const slides = $$(".slide");
   const state = { page: null, slide: 0, slideTimer: null, splashTimer: null, parent: "", desktop: true, startMenu: true, mode: "install" };
 
+  // تمييز خطوة الشريط الجانبي الحالية والخطوات المنتهية
+  const SIDE_ORDER = ["options", "progress", "splash2"];
+  function updateSide(name) {
+    const index = SIDE_ORDER.indexOf(name);
+    for (const el of $(".side-step")) {
+      const at = SIDE_ORDER.indexOf(el.dataset.s);
+      el.classList.toggle("active", at === index);
+      el.classList.toggle("done", index > at);
+    }
+  }
+
   // ينتقل إلى شاشة بالاسم (يستخدمه وضع CI أيضاً)
   function go(name) {
     if (state.page === name) return;
     state.page = name;
     document.body.dataset.page = name;
+    updateSide(name);
     for (const page of $$(".page")) {
       const on = page.dataset.page === name;
       page.classList.toggle("active", on);

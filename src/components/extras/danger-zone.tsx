@@ -9,10 +9,12 @@ const CONFIRM_PHRASE = "حذف كل البيانات";
 export function DangerZone() {
   const { perform, pending } = useApp();
   const [password, setPassword] = useState(""); const [phrase, setPhrase] = useState("");
+  const [askingSure, setAskingSure] = useState(false);
   const ready = !!password && phrase.trim() === CONFIRM_PHRASE;
   async function wipe() {
     if (!ready) return;
     const result = await perform("wipeData", { password, confirm: phrase.trim() }, "تم مسح كل البيانات. أنشئ مدير النظام للبدء من جديد");
+    setAskingSure(false);
     if (result) { setPassword(""); setPhrase(""); }
   }
   return <section className="panel settings-card danger-zone">
@@ -21,6 +23,6 @@ export function DangerZone() {
       <label className="field"><span>كلمة مرور المدير</span><input type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
       <label className="field"><span>اكتب «{CONFIRM_PHRASE}» للتأكيد</span><input value={phrase} onChange={e => setPhrase(e.target.value)} placeholder={CONFIRM_PHRASE}/></label>
     </div>
-    <div className="danger-zone-actions"><button className="button button-danger" disabled={!ready || pending} onClick={wipe}><Trash2 size={16}/>مسح كل البيانات نهائياً</button></div>
+    {askingSure ? <div className="danger-zone-confirm" role="alertdialog" aria-label="تأكيد المسح"><p>هل أنت متأكد من مسح كل البيانات؟ لا يمكن التراجع عن هذا.</p><div className="danger-zone-actions"><button className="button button-danger" disabled={pending} onClick={wipe}><Trash2 size={16}/>نعم</button><button className="button button-white" disabled={pending} onClick={() => setAskingSure(false)}>إلغاء</button></div></div> : <div className="danger-zone-actions"><button className="button button-danger" disabled={!ready || pending} onClick={() => setAskingSure(true)}><Trash2 size={16}/>مسح كل البيانات نهائياً</button></div>}
   </section>;
 }
